@@ -463,7 +463,7 @@ Expected: `Semillas cargadas` dos veces, sin errores de duplicado.
 
 - [ ] **Step 4: Verificar que no cambió el conteo**
 
-Repetir Step 1. Expected: mismo número que antes de los dos seed.
+Repetir Step 1. Expected: la primera ejecución puede aumentar el conteo si faltaban datos de ejemplo; la segunda y posteriores no lo modifican.
 
 - [ ] **Step 5: Commit**
 
