@@ -1,8 +1,17 @@
 import { and, eq, getTableColumns, ilike, like, or } from 'drizzle-orm';
-import type { AlumnoConCurso, Gasto, Pago } from '@/domain/tipos';
-import { validarAlumno, validarGasto, validarPago, type AlumnoForm, type GastoForm, type PagoForm } from '@/domain/validaciones';
+import type { AlumnoConCurso, Gasto, Nota, Pago } from '@/domain/tipos';
+import {
+  validarAlumno,
+  validarGasto,
+  validarNota,
+  validarPago,
+  type AlumnoForm,
+  type GastoForm,
+  type NotaForm,
+  type PagoForm,
+} from '@/domain/validaciones';
 import { getDb } from './db';
-import { alumnos, categoriasGasto, conceptosPago, cursos, gastos, pagos } from './schema';
+import { alumnos, categoriasGasto, conceptosPago, cursos, gastos, notas, pagos, tiposExamen } from './schema';
 
 function errorDeDuplicado(error: unknown): string | null {
   const mensaje = error instanceof Error ? error.message : String(error);
@@ -181,4 +190,66 @@ export async function guardarGasto(input: GastoForm): Promise<string> {
 
 export async function anularGasto(id: string): Promise<void> {
   await getDb().update(gastos).set({ anulado: true }).where(eq(gastos.id, id));
+}
+
+export async function listarTiposExamen(): Promise<Array<{ id: string; nombre: string; categoria: string }>> {
+  return getDb()
+    .select({ id: tiposExamen.id, nombre: tiposExamen.nombre, categoria: tiposExamen.categoria })
+    .from(tiposExamen)
+    .where(eq(tiposExamen.activo, true))
+    .orderBy(tiposExamen.nombre);
+}
+
+export async function listarNotas(filtro: { alumnoId?: string; anioLectivo?: number } = {}): Promise<Nota[]> {
+  const condiciones = [];
+  if (filtro.alumnoId) condiciones.push(eq(notas.alumnoId, filtro.alumnoId));
+  if (filtro.anioLectivo) condiciones.push(eq(notas.anioLectivo, filtro.anioLectivo));
+
+  const filas = await getDb()
+    .select({ ...getTableColumns(notas), categoria: tiposExamen.categoria })
+    .from(notas)
+    .leftJoin(tiposExamen, eq(notas.tipoId, tiposExamen.id))
+    .where(condiciones.length ? and(...condiciones) : undefined)
+    .orderBy(notas.fecha);
+
+  return filas.map((fila) => ({
+    id: fila.id,
+    alumnoId: fila.alumnoId,
+    anioLectivo: fila.anioLectivo,
+    tipoId: fila.tipoId,
+    categoria: fila.categoria as Nota['categoria'],
+    fecha: fila.fecha,
+    nota: fila.nota,
+    pendiente: fila.pendiente,
+  }));
+}
+
+export async function guardarNota(input: NotaForm): Promise<string> {
+  const errores = validarNota(input);
+  if (Object.keys(errores).length > 0) throw new Error(JSON.stringify(errores));
+
+  const [fila] = await getDb()
+    .insert(notas)
+    .values({
+      alumnoId: input.alumnoId,
+      anioLectivo: input.anioLectivo,
+      tipoId: input.tipoId,
+      fecha: input.fecha,
+      nota: input.pendiente ? null : input.nota,
+      pendiente: input.pendiente,
+    })
+    .onConflictDoUpdate({
+      target: [notas.alumnoId, notas.anioLectivo, notas.tipoId],
+      set: {
+        fecha: input.fecha,
+        nota: input.pendiente ? null : input.nota,
+        pendiente: input.pendiente,
+      },
+    })
+    .returning({ id: notas.id });
+  return fila.id;
+}
+
+export async function anularNota(id: string): Promise<void> {
+  await getDb().update(notas).set({ nota: null, pendiente: true }).where(eq(notas.id, id));
 }

@@ -3,14 +3,16 @@
 import { revalidatePath } from 'next/cache';
 import {
   anularGasto,
+  anularNota,
   anularPago,
   guardarAlumno,
   guardarGasto,
+  guardarNota,
   guardarPago,
   inactivarAlumno,
 } from '@/data/repositorio';
 import type { EstadoAccion } from '@/domain/estado-accion';
-import type { AlumnoForm, GastoForm, PagoForm } from '@/domain/validaciones';
+import type { AlumnoForm, GastoForm, NotaForm, PagoForm } from '@/domain/validaciones';
 
 export async function guardarAlumnoAction(
   _estado: EstadoAccion,
@@ -124,4 +126,33 @@ export async function guardarGastoAction(
 export async function anularGastoAction(id: string): Promise<void> {
   await anularGasto(id);
   revalidatePath('/gastos');
+}
+
+export async function guardarNotaAction(
+  _estado: EstadoAccion,
+  formData: FormData,
+): Promise<EstadoAccion> {
+  const pendiente = formData.get('pendiente') === 'on';
+  const notaCruda = String(formData.get('nota') ?? '').trim();
+  const input: NotaForm = {
+    alumnoId: String(formData.get('alumnoId') ?? ''),
+    anioLectivo: Number(formData.get('anioLectivo')),
+    tipoId: String(formData.get('tipoId') ?? ''),
+    fecha: String(formData.get('fecha') ?? ''),
+    nota: pendiente || notaCruda === '' ? null : Number(notaCruda),
+    pendiente,
+  };
+
+  try {
+    await guardarNota(input);
+    revalidatePath(`/alumnos/${input.alumnoId}`);
+    return { ok: true, mensaje: 'Nota guardada', errores: {} };
+  } catch (error) {
+    return resultadoError(error, 'No se pudo guardar la nota. Intente nuevamente.');
+  }
+}
+
+export async function anularNotaAction(id: string, alumnoId: string): Promise<void> {
+  await anularNota(id);
+  revalidatePath(`/alumnos/${alumnoId}`);
 }

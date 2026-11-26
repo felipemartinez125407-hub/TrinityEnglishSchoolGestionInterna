@@ -65,6 +65,32 @@ export function validarGasto(input: GastoForm): Record<string, string> {
   return errores;
 }
 
+export interface NotaForm {
+  alumnoId: string;
+  anioLectivo: number;
+  tipoId: string;
+  fecha: string;
+  nota: number | null;
+  pendiente: boolean;
+}
+
+export function validarNota(input: NotaForm): Record<string, string> {
+  const errores: Record<string, string> = {};
+
+  if (!input.alumnoId) errores.alumnoId = 'Elija un alumno.';
+  if (!input.tipoId) errores.tipoId = 'Elija el tipo de examen.';
+  if (!FechaISO.test(input.fecha)) errores.fecha = 'Ingrese una fecha válida.';
+  if (!Number.isInteger(input.anioLectivo)) errores.anioLectivo = 'Ingrese el año lectivo.';
+
+  if (input.pendiente) {
+    if (input.nota !== null) errores.nota = 'Deje la nota vacía si está pendiente.';
+  } else if (!Number.isInteger(input.nota) || input.nota === null || input.nota < 1 || input.nota > 10) {
+    errores.nota = 'La nota debe estar entre 1 y 10.';
+  }
+
+  return errores;
+}
+
 export function validarPago(input: PagoForm): Record<string, string> {
   const errores: Record<string, string> = {};
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { validarAlumno, validarGasto, validarPago, type AlumnoForm, type GastoForm, type PagoForm } from '@/domain/validaciones';
+import { validarAlumno, validarGasto, validarNota, validarPago, type AlumnoForm, type GastoForm, type NotaForm, type PagoForm } from '@/domain/validaciones';
 
 function base(cambios: Partial<AlumnoForm> = {}): AlumnoForm {
   return {
@@ -67,4 +67,22 @@ function gastoBase(cambios: Partial<GastoForm> = {}): GastoForm {
 describe('validarGasto', () => {
   it('rechaza concepto vacío', () => expect(validarGasto(gastoBase({ concepto: '' })).concepto).toBeDefined());
   it('rechaza monto negativo', () => expect(validarGasto(gastoBase({ monto: -5 })).monto).toBeDefined());
+});
+
+function notaBase(cambios: Partial<NotaForm> = {}): NotaForm {
+  return {
+    alumnoId: 'alumno-1',
+    anioLectivo: 2026,
+    tipoId: 'parcial-1',
+    fecha: '2026-05-02',
+    nota: 8,
+    pendiente: false,
+    ...cambios,
+  };
+}
+
+describe('validarNota', () => {
+  it('rechaza nota fuera de rango', () => expect(validarNota(notaBase({ nota: 11 })).nota).toBeDefined());
+  it('exige nota si no está pendiente', () => expect(validarNota(notaBase({ nota: null })).nota).toBeDefined());
+  it('acepta pendiente sin nota', () => expect(validarNota(notaBase({ nota: null, pendiente: true }))).toEqual({}));
 });
