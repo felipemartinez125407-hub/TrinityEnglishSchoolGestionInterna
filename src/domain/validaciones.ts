@@ -21,6 +21,7 @@ export interface PagoForm {
   conceptoId: string;
   esCuota?: boolean;
   monto: number;
+  descuentoFamiliar?: boolean;
   estado: 'pagado' | 'pendiente';
 }
 
@@ -70,6 +71,18 @@ export function validarMontoCuota(valor: string | number | null | undefined): Re
   const monto = typeof valor === 'number' ? valor : Number(valor);
   if (Number.isFinite(monto) && monto >= 0) return {};
   return { montoCuota: 'Ingresá un monto válido.' };
+}
+
+export function validarCurso(input: { nombre: string; montoCuota: string | number | null | undefined }): Record<string, string> {
+  const errores = validarItemLista({ nombre: input.nombre });
+  if (input.montoCuota === '' || input.montoCuota === null || input.montoCuota === undefined) {
+    errores.montoCuota = 'Ingresá el precio de la cuota.';
+    return errores;
+  }
+
+  const monto = typeof input.montoCuota === 'number' ? input.montoCuota : Number(input.montoCuota);
+  if (!Number.isFinite(monto) || monto <= 0) errores.montoCuota = 'El precio de la cuota debe ser mayor a cero.';
+  return errores;
 }
 
 export interface CuotaParaValidar {

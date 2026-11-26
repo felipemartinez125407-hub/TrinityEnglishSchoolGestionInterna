@@ -21,7 +21,7 @@ export function ListaPagos({ pagos, conceptos, alumnos = [] }: Props) {
   return (
     <table className="tabla">
       <thead>
-        <tr><th>Fecha</th>{alumnos.length > 0 && <th>Alumno</th>}<th>Concepto</th><th>Monto</th><th>Estado</th><th>Acciones</th></tr>
+        <tr><th>Fecha</th>{alumnos.length > 0 && <th>Alumno</th>}<th>Concepto</th><th>Monto</th><th>Descuento</th><th>Estado</th><th>Acciones</th></tr>
       </thead>
       <tbody>
         {pagos.map((pago) => (
@@ -30,6 +30,7 @@ export function ListaPagos({ pagos, conceptos, alumnos = [] }: Props) {
             {alumnos.length > 0 && <td>{alumnos.find((alumno) => alumno.id === pago.alumnoId)?.nombreCompleto ?? '—'}</td>}
             <td>{conceptos.find((concepto) => concepto.id === pago.conceptoId)?.nombre ?? '—'}</td>
             <td>$ {pago.monto.toFixed(2).replace(/\.00$/, '')}</td>
+            <td>{pago.descuentoPorcentaje ? `Familiar ${pago.descuentoPorcentaje}%` : '—'}</td>
             <td>{pago.estado}</td>
             <td>
               {pago.estado !== 'anulado' && !pago.esGenerada && (

@@ -39,6 +39,8 @@ export const pagos = pgTable('pagos', {
   anioCuota: integer('anio_cuota'),
   conceptoId: uuid('concepto_id').references(() => conceptosPago.id).notNull(),
   monto: numeric('monto', { precision: 12, scale: 2, mode: 'number' }).notNull(),
+  montoBase: numeric('monto_base', { precision: 12, scale: 2, mode: 'number' }),
+  descuentoPorcentaje: integer('descuento_porcentaje'),
   estado: text('estado').notNull(),
   esGenerada: boolean('es_generada').default(false).notNull(),
 }, (t) => [

@@ -1,8 +1,9 @@
 import { and, eq, getTableColumns, ilike, like, or } from 'drizzle-orm';
-import { cuotasFaltantes, mesesGeneracion } from '@/domain/calculos';
+import { cuotasFaltantes, mesesGeneracion, montoFinalConDescuento } from '@/domain/calculos';
 import type { AlumnoConCurso, Gasto, ItemLista, Nota, Pago, TipoLista } from '@/domain/tipos';
 import {
   validarAlumno,
+  validarCurso,
   validarCuotasRepetidas,
   validarGasto,
   validarItemLista,
@@ -38,7 +39,7 @@ export async function listarAlumnos(
   }
 
   const filas = await db
-    .select({ ...getTableColumns(alumnos), cursoNombre: cursos.nombre })
+    .select({ ...getTableColumns(alumnos), cursoNombre: cursos.nombre, montoCuota: cursos.montoCuota })
     .from(alumnos)
     .leftJoin(cursos, eq(alumnos.cursoId, cursos.id))
     .where(condiciones.length ? and(...condiciones) : undefined)
@@ -50,7 +51,7 @@ export async function listarAlumnos(
 export async function obtenerAlumno(id: string): Promise<AlumnoConCurso | null> {
   const db = getDb();
   const filas = await db
-    .select({ ...getTableColumns(alumnos), cursoNombre: cursos.nombre })
+    .select({ ...getTableColumns(alumnos), cursoNombre: cursos.nombre, montoCuota: cursos.montoCuota })
     .from(alumnos)
     .leftJoin(cursos, eq(alumnos.cursoId, cursos.id))
     .where(eq(alumnos.id, id))
@@ -119,6 +120,16 @@ export async function obtenerConceptoIdPorNombre(nombre: string): Promise<string
     .where(eq(conceptosPago.nombre, nombre))
     .limit(1);
   return filas[0]?.id ?? null;
+}
+
+async function precioCuotaDelAlumno(alumnoId: string): Promise<number | null> {
+  const filas = await getDb()
+    .select({ montoCuota: cursos.montoCuota })
+    .from(alumnos)
+    .leftJoin(cursos, eq(alumnos.cursoId, cursos.id))
+    .where(eq(alumnos.id, alumnoId))
+    .limit(1);
+  return filas[0]?.montoCuota ?? null;
 }
 
 export async function asegurarCuotasDelPeriodo(): Promise<void> {
@@ -193,14 +204,26 @@ export async function guardarPago(input: PagoForm): Promise<string> {
 
   const db = getDb();
   const conceptoCuotaId = await obtenerConceptoIdPorNombre('Cuota');
-  const esCuota = conceptoCuotaId !== null && input.conceptoId === conceptoCuotaId;
+  const esCuota = Boolean(input.esCuota) || (conceptoCuotaId !== null && input.conceptoId === conceptoCuotaId);
+  const montoBase = esCuota
+    ? await precioCuotaDelAlumno(input.alumnoId)
+    : null;
+  if (esCuota && (montoBase === null || montoBase <= 0)) {
+    throw new Error(JSON.stringify({ monto: 'El alumno debe tener un curso con precio de cuota.' }));
+  }
+  const descuentoPorcentaje = esCuota && input.descuentoFamiliar ? 20 : null;
+  const monto = esCuota
+    ? montoFinalConDescuento(montoBase!, input.descuentoFamiliar ?? false)
+    : input.monto;
   const valores = {
     alumnoId: input.alumnoId,
     fecha: input.fecha,
-    mesCuota: input.esCuota || esCuota ? input.mesCuota : null,
-    anioCuota: input.esCuota || esCuota ? input.anioCuota : null,
+    mesCuota: esCuota ? input.mesCuota : null,
+    anioCuota: esCuota ? input.anioCuota : null,
     conceptoId: input.conceptoId,
-    monto: input.monto,
+    monto,
+    montoBase,
+    descuentoPorcentaje,
     estado: input.estado,
   };
 
@@ -224,6 +247,8 @@ export async function guardarPago(input: PagoForm): Promise<string> {
         mesCuota: valores.mesCuota,
         anioCuota: valores.anioCuota,
         monto: valores.monto,
+        montoBase: valores.montoBase,
+        descuentoPorcentaje: valores.descuentoPorcentaje,
         estado: valores.estado,
       }).where(eq(pagos.id, generada.id));
       return generada.id;
@@ -395,10 +420,12 @@ export async function guardarItemLista(
   id?: string,
   montoCuota?: string | number | null,
 ): Promise<void> {
-  const errores = {
-    ...validarItemLista(tipo === 'tiposExamen' ? { nombre, categoria } : { nombre }),
-    ...validarMontoCuota(montoCuota),
-  };
+  const errores = tipo === 'cursos'
+    ? validarCurso({ nombre, montoCuota })
+    : {
+      ...validarItemLista(tipo === 'tiposExamen' ? { nombre, categoria } : { nombre }),
+      ...validarMontoCuota(montoCuota),
+    };
   if (Object.keys(errores).length > 0) throw new Error(JSON.stringify(errores));
 
   const db = getDb();

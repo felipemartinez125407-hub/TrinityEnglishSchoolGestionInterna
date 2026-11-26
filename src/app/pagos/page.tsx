@@ -14,7 +14,12 @@ export default async function PaginaPagos() {
     <>
       <h1>Pagos e ingresos</h1>
       <GestionPagos
-        alumnos={alumnos.map((alumno) => ({ id: alumno.id, nombreCompleto: `${alumno.nombre} ${alumno.apellido}` }))}
+        alumnos={alumnos.map((alumno) => ({
+          id: alumno.id,
+          nombreCompleto: `${alumno.nombre} ${alumno.apellido}`,
+          cursoNombre: alumno.cursoNombre,
+          montoCuota: alumno.montoCuota ?? null,
+        }))}
         conceptos={conceptos}
         pagos={pagos}
       />

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { validarCuotasRepetidas } from '@/domain/validaciones';
 import { getDb } from './db';
 import {
@@ -82,7 +82,10 @@ async function main() {
     { nombre: 'Final', categoria: 'final' },
   ].map((examen) => ({ id: idDesde(`examen:${examen.nombre}`), ...examen }));
 
-  await db.insert(cursos).values(cursosSemilla).onConflictDoNothing();
+  await db.insert(cursos).values(cursosSemilla).onConflictDoUpdate({
+    target: cursos.nombre,
+    set: { montoCuota: sql`coalesce(${cursos.montoCuota}, excluded.monto_cuota)` },
+  });
   await db.insert(conceptosPago).values(conceptosSemilla).onConflictDoNothing();
   await db.insert(categoriasGasto).values(categoriasSemilla).onConflictDoNothing();
   await db.insert(tiposExamen).values(examenesSemilla).onConflictDoNothing();
@@ -148,6 +151,7 @@ async function main() {
   alumnosSemilla.forEach((alumno, indiceAlumno) => {
     for (let indiceMes = 0; indiceMes < meses; indiceMes += 1) {
       const mes = indiceMes + 3;
+      const montoCuota = montosPorCursoReal.get(alumno.cursoId ?? '') ?? 0;
       pagosSemilla.push({
         id: idDesde(`cuota:${indiceAlumno}:${mes}`),
         alumnoId: alumno.id,
@@ -155,7 +159,9 @@ async function main() {
         mesCuota: mes,
         anioCuota: anio,
         conceptoId: idsConceptosReales.get('Cuota') ?? idsConceptos.Cuota,
-        monto: montosPorCursoReal.get(alumno.cursoId ?? '') ?? 0,
+        monto: montoCuota,
+        montoBase: montoCuota,
+        descuentoPorcentaje: null,
         estado: azar() < 0.65 ? 'pagado' : 'pendiente',
         esGenerada: true,
       });

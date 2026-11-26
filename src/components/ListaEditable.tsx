@@ -36,6 +36,12 @@ export function ListaEditable({ tipo, titulo, items, conCategoria = false, conMo
             </select>
           </div>
         )}
+        {conMontoCuota && (
+          <div className="campo">
+            <label htmlFor={`monto-nuevo-${tipo}`}>Cuota mensual</label>
+            <input id={`monto-nuevo-${tipo}`} name="montoCuota" type="number" min="0.01" step="0.01" required />
+          </div>
+        )}
         <button type="submit" disabled={pendiente}>Agregar</button>
       </form>
 
@@ -59,7 +65,7 @@ export function ListaEditable({ tipo, titulo, items, conCategoria = false, conMo
                     <input type="hidden" name="id" value={item.id} />
                     <div className="campo">
                       <label htmlFor={`monto-${item.id}`}>Cuota mensual de {item.nombre}</label>
-                      <input id={`monto-${item.id}`} name="montoCuota" type="number" min="0" step="0.01" defaultValue={item.montoCuota ?? ''} />
+                      <input id={`monto-${item.id}`} name="montoCuota" type="number" min="0.01" step="0.01" required defaultValue={item.montoCuota ?? ''} />
                     </div>
                     <button type="submit" disabled={pendiente}>Guardar {item.nombre}</button>
                   </form>

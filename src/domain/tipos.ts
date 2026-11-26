@@ -18,6 +18,8 @@ export interface Pago {
   anioCuota: number | null;
   conceptoId: string;
   monto: number;
+  montoBase?: number | null;
+  descuentoPorcentaje?: number | null;
   estado: EstadoPago;
   esGenerada: boolean;
 }
@@ -62,4 +64,12 @@ export interface Alumno {
 
 export interface AlumnoConCurso extends Alumno {
   cursoNombre: string | null;
+  montoCuota?: number | null;
+}
+
+export interface AlumnoParaPago {
+  id: string;
+  nombreCompleto: string;
+  cursoNombre: string | null;
+  montoCuota: number | null;
 }

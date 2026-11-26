@@ -10,6 +10,7 @@ import {
   mesesDeuda,
   mesesGeneracion,
   montoCuotasPendientes,
+  montoFinalConDescuento,
   promedio,
   promediosPorAlumno,
 } from '@/domain/calculos';
@@ -29,6 +30,12 @@ describe('promediosPorAlumno', () => {
     ];
     expect(promediosPorAlumno(notas, 'a1', 2026)).toEqual({ parciales: 8, finales: 6 });
   });
+});
+
+describe('montoFinalConDescuento', () => {
+  it('aplica el 20% de descuento familiar', () => expect(montoFinalConDescuento(220, true)).toBe(176));
+  it('mantiene el precio sin descuento', () => expect(montoFinalConDescuento(220, false)).toBe(220));
+  it('redondea el resultado a dos decimales', () => expect(montoFinalConDescuento(99.99, true)).toBe(79.99));
 });
 
 describe('ingresosDelMes', () => {

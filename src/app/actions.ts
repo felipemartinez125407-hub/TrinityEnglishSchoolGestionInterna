@@ -86,6 +86,7 @@ export async function guardarPagoAction(
     conceptoId,
     esCuota: formData.get('esCuota') === 'on',
     monto: Number(formData.get('monto')),
+    descuentoFamiliar: formData.get('descuentoFamiliar') === 'on',
     estado: formData.get('estado') === 'pendiente' ? 'pendiente' : 'pagado',
   };
 

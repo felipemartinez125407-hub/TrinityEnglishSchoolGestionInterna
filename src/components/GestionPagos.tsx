@@ -2,12 +2,12 @@
 
 import { useState } from 'react';
 import { ingresosDelMes } from '@/domain/calculos';
-import type { Pago } from '@/domain/tipos';
+import type { AlumnoParaPago, Pago } from '@/domain/tipos';
 import { FormularioPago } from './FormularioPago';
 import { ListaPagos } from './ListaPagos';
 
 interface Props {
-  alumnos: Array<{ id: string; nombreCompleto: string }>;
+  alumnos: AlumnoParaPago[];
   conceptos: Array<{ id: string; nombre: string }>;
   pagos: Pago[];
   alumnoIdFijo?: string;

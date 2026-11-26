@@ -7,15 +7,27 @@ import { BotonInactivar } from './BotonInactivar';
 
 export function ListaAlumnos({ alumnos }: { alumnos: AlumnoConCurso[] }) {
   const [busqueda, setBusqueda] = useState('');
+  const [curso, setCurso] = useState('');
+  const cursos = [...new Set(alumnos.map((alumno) => alumno.cursoNombre ?? 'Sin curso'))].sort((a, b) => a.localeCompare(b, 'es'));
   const filtrados = alumnos.filter((alumno) =>
-    `${alumno.nombre} ${alumno.apellido}`.toLocaleLowerCase('es').includes(busqueda.toLocaleLowerCase('es')),
+    `${alumno.nombre} ${alumno.apellido}`.toLocaleLowerCase('es').includes(busqueda.toLocaleLowerCase('es'))
+    && (curso === '' || (alumno.cursoNombre ?? 'Sin curso') === curso),
   );
 
   return (
     <>
-      <div className="campo">
-        <label htmlFor="buscarAlumno">Buscar alumno</label>
-        <input id="buscarAlumno" value={busqueda} onChange={(evento) => setBusqueda(evento.target.value)} placeholder="Nombre o apellido" />
+      <div className="fila">
+        <div className="campo">
+          <label htmlFor="buscarAlumno">Buscar alumno</label>
+          <input id="buscarAlumno" value={busqueda} onChange={(evento) => setBusqueda(evento.target.value)} placeholder="Nombre o apellido" />
+        </div>
+        <div className="campo">
+          <label htmlFor="filtrarCurso">Curso</label>
+          <select id="filtrarCurso" value={curso} onChange={(evento) => setCurso(evento.target.value)}>
+            <option value="">Todos</option>
+            {cursos.map((nombre) => <option key={nombre} value={nombre}>{nombre}</option>)}
+          </select>
+        </div>
       </div>
 
       {filtrados.length === 0 ? <p className="suave">Sin registros</p> : (

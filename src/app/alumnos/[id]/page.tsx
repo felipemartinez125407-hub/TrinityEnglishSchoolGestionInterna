@@ -53,7 +53,18 @@ export default async function PaginaAlumno({ params }: { params: Promise<{ id: s
       </section>
 
       <h2>Pagos</h2>
-      <GestionPagos alumnos={[]} conceptos={conceptos} pagos={todosLosPagos} alumnoIdFijo={id} mostrarTotal={false} />
+      <GestionPagos
+        alumnos={alumno ? [{
+          id: alumno.id,
+          nombreCompleto: `${alumno.nombre} ${alumno.apellido}`,
+          cursoNombre: alumno.cursoNombre,
+          montoCuota: alumno.montoCuota ?? null,
+        }] : []}
+        conceptos={conceptos}
+        pagos={todosLosPagos}
+        alumnoIdFijo={id}
+        mostrarTotal={false}
+      />
 
       <h2>Notas</h2>
       <GestionNotas

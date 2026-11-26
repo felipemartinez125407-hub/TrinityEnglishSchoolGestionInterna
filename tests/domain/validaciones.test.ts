@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { validarAlumno, validarCuotasRepetidas, validarGasto, validarItemLista, validarMontoCuota, validarNota, validarPago, type AlumnoForm, type GastoForm, type NotaForm, type PagoForm } from '@/domain/validaciones';
+import { validarAlumno, validarCurso, validarCuotasRepetidas, validarGasto, validarItemLista, validarMontoCuota, validarNota, validarPago, type AlumnoForm, type GastoForm, type NotaForm, type PagoForm } from '@/domain/validaciones';
 
 function base(cambios: Partial<AlumnoForm> = {}): AlumnoForm {
   return {
@@ -63,6 +63,20 @@ function gastoBase(cambios: Partial<GastoForm> = {}): GastoForm {
     ...cambios,
   };
 }
+
+describe('validarCurso', () => {
+  it('rechaza curso sin precio de cuota', () => {
+    expect(validarCurso({ nombre: 'Kids 1', montoCuota: '' }).montoCuota).toBeDefined();
+  });
+
+  it('rechaza precio de cuota igual a cero', () => {
+    expect(validarCurso({ nombre: 'Kids 1', montoCuota: 0 }).montoCuota).toBeDefined();
+  });
+
+  it('acepta precio de cuota positivo', () => {
+    expect(validarCurso({ nombre: 'Kids 1', montoCuota: 160 })).toEqual({});
+  });
+});
 
 describe('validarCuotasRepetidas', () => {
   it('rechaza dos cuotas del mismo alumno y período', () => {

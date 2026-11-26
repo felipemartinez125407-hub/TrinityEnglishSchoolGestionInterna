@@ -67,6 +67,10 @@ export function alumnosConNotasBajas(
     });
 }
 
+export function montoFinalConDescuento(precio: number, descuentoFamiliar: boolean): number {
+  return redondear(descuentoFamiliar ? precio * 0.8 : precio);
+}
+
 export function ingresosDelMes(pagos: Pago[], anio: number, mes: number): number {
   const prefijo = `${anio}-${String(mes).padStart(2, '0')}`;
   return redondear(
