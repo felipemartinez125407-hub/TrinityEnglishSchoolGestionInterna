@@ -1,8 +1,8 @@
-import { and, eq, getTableColumns, ilike, or } from 'drizzle-orm';
-import type { AlumnoConCurso } from '@/domain/tipos';
-import { validarAlumno, type AlumnoForm } from '@/domain/validaciones';
+import { and, eq, getTableColumns, ilike, like, or } from 'drizzle-orm';
+import type { AlumnoConCurso, Pago } from '@/domain/tipos';
+import { validarAlumno, validarPago, type AlumnoForm, type PagoForm } from '@/domain/validaciones';
 import { getDb } from './db';
-import { alumnos, cursos } from './schema';
+import { alumnos, conceptosPago, cursos, pagos } from './schema';
 
 function errorDeDuplicado(error: unknown): string | null {
   const mensaje = error instanceof Error ? error.message : String(error);
@@ -89,4 +89,51 @@ export async function listarCursos(): Promise<Array<{ id: string; nombre: string
     .from(cursos)
     .where(eq(cursos.activo, true))
     .orderBy(cursos.nombre);
+}
+
+export async function listarConceptosPago(): Promise<Array<{ id: string; nombre: string }>> {
+  return getDb()
+    .select({ id: conceptosPago.id, nombre: conceptosPago.nombre })
+    .from(conceptosPago)
+    .where(eq(conceptosPago.activo, true))
+    .orderBy(conceptosPago.nombre);
+}
+
+export async function listarPagos(
+  filtro: { alumnoId?: string; anio?: number; mes?: number } = {},
+): Promise<Pago[]> {
+  const condiciones = [];
+  if (filtro.alumnoId) condiciones.push(eq(pagos.alumnoId, filtro.alumnoId));
+  if (filtro.anio && filtro.mes) {
+    condiciones.push(like(pagos.fecha, `${filtro.anio}-${String(filtro.mes).padStart(2, '0')}-%`));
+  } else if (filtro.anio) {
+    condiciones.push(like(pagos.fecha, `${filtro.anio}-%`));
+  }
+
+  const filas = await getDb()
+    .select({ ...getTableColumns(pagos) })
+    .from(pagos)
+    .where(condiciones.length ? and(...condiciones) : undefined)
+    .orderBy(pagos.fecha);
+  return filas as unknown as Pago[];
+}
+
+export async function guardarPago(input: PagoForm): Promise<string> {
+  const errores = validarPago(input);
+  if (Object.keys(errores).length > 0) throw new Error(JSON.stringify(errores));
+
+  const [fila] = await getDb().insert(pagos).values({
+    alumnoId: input.alumnoId,
+    fecha: input.fecha,
+    mesCuota: input.esCuota || input.conceptoId === 'cuota' ? input.mesCuota : null,
+    anioCuota: input.esCuota || input.conceptoId === 'cuota' ? input.anioCuota : null,
+    conceptoId: input.conceptoId,
+    monto: input.monto,
+    estado: input.estado,
+  }).returning({ id: pagos.id });
+  return fila.id;
+}
+
+export async function anularPago(id: string): Promise<void> {
+  await getDb().update(pagos).set({ estado: 'anulado' }).where(eq(pagos.id, id));
 }

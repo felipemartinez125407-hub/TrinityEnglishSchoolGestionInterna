@@ -2,6 +2,7 @@ export type EstadoPago = 'pagado' | 'pendiente' | 'anulado';
 export type CategoriaExamen = 'parcial' | 'final';
 
 export interface Pago {
+  id?: string;
   alumnoId: string;
   fecha: string;
   mesCuota: number | null;
@@ -11,7 +12,18 @@ export interface Pago {
   estado: EstadoPago;
 }
 
+export interface Gasto {
+  id?: string;
+  fecha: string;
+  concepto: string;
+  monto: number;
+  categoriaId: string;
+  nota: string | null;
+  anulado: boolean;
+}
+
 export interface Nota {
+  id?: string;
   alumnoId: string;
   anioLectivo: number;
   tipoId: string;

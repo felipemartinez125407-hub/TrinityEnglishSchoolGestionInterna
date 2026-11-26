@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { validarAlumno, type AlumnoForm } from '@/domain/validaciones';
+import { validarAlumno, validarPago, type AlumnoForm, type PagoForm } from '@/domain/validaciones';
 
 function base(cambios: Partial<AlumnoForm> = {}): AlumnoForm {
   return {
@@ -29,4 +29,26 @@ describe('validarAlumno', () => {
     expect(errores.tutorTelefono).toBeDefined();
   });
   it('acepta adulto con datos mínimos', () => expect(validarAlumno(base({ esMenor: false }))).toEqual({}));
+});
+
+function pagoBase(cambios: Partial<PagoForm> = {}): PagoForm {
+  return {
+    alumnoId: 'a1',
+    fecha: '2026-05-02',
+    mesCuota: 5,
+    anioCuota: 2026,
+    conceptoId: 'cuota',
+    monto: 100,
+    estado: 'pagado',
+    ...cambios,
+  };
+}
+
+describe('validarPago', () => {
+  it('rechaza monto 0', () => expect(validarPago(pagoBase({ monto: 0 })).monto).toBeDefined());
+  it('rechaza monto negativo', () => expect(validarPago(pagoBase({ monto: -1 })).monto).toBeDefined());
+  it('exige mes y año solo para el concepto Cuota', () => {
+    expect(validarPago(pagoBase({ conceptoId: 'cuota', mesCuota: null, anioCuota: null })).mesCuota).toBeDefined();
+    expect(validarPago(pagoBase({ conceptoId: 'examen', mesCuota: null, anioCuota: null }))).toEqual({});
+  });
 });

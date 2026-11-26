@@ -1,9 +1,14 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { guardarAlumno, inactivarAlumno } from '@/data/repositorio';
+import {
+  anularPago,
+  guardarAlumno,
+  guardarPago,
+  inactivarAlumno,
+} from '@/data/repositorio';
 import type { EstadoAccion } from '@/domain/estado-accion';
-import type { AlumnoForm } from '@/domain/validaciones';
+import type { AlumnoForm, PagoForm } from '@/domain/validaciones';
 
 export async function guardarAlumnoAction(
   _estado: EstadoAccion,
@@ -46,4 +51,49 @@ export async function guardarAlumnoAction(
 export async function inactivarAlumnoAction(id: string): Promise<void> {
   await inactivarAlumno(id);
   revalidatePath('/alumnos');
+}
+
+function resultadoError(error: unknown, mensaje: string): EstadoAccion {
+  const texto = error instanceof Error ? error.message : '';
+  if (texto.startsWith('{')) {
+    return {
+      ok: false,
+      mensaje: 'Revisá los campos marcados.',
+      errores: JSON.parse(texto) as Record<string, string>,
+    };
+  }
+  return { ok: false, mensaje, errores: {} };
+}
+
+export async function guardarPagoAction(
+  _estado: EstadoAccion,
+  formData: FormData,
+): Promise<EstadoAccion> {
+  const conceptoId = String(formData.get('conceptoId') ?? '');
+  const input: PagoForm = {
+    alumnoId: String(formData.get('alumnoId') ?? ''),
+    fecha: String(formData.get('fecha') ?? ''),
+    mesCuota: formData.get('mesCuota') ? Number(formData.get('mesCuota')) : null,
+    anioCuota: formData.get('anioCuota') ? Number(formData.get('anioCuota')) : null,
+    conceptoId,
+    esCuota: formData.get('esCuota') === 'on',
+    monto: Number(formData.get('monto')),
+    estado: formData.get('estado') === 'pendiente' ? 'pendiente' : 'pagado',
+  };
+
+  try {
+    const alumnoId = input.alumnoId;
+    await guardarPago(input);
+    revalidatePath('/pagos');
+    revalidatePath(`/alumnos/${alumnoId}`);
+    return { ok: true, mensaje: 'Pago guardado', errores: {} };
+  } catch (error) {
+    return resultadoError(error, 'No se pudo guardar el pago. Intente nuevamente.');
+  }
+}
+
+export async function anularPagoAction(id: string, alumnoId: string): Promise<void> {
+  await anularPago(id);
+  revalidatePath('/pagos');
+  revalidatePath(`/alumnos/${alumnoId}`);
 }

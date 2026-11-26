@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { obtenerAlumno } from '@/data/repositorio';
+import { GestionPagos } from '@/components/GestionPagos';
+import { listarConceptosPago, listarPagos, obtenerAlumno } from '@/data/repositorio';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,7 +12,11 @@ function fechaVisible(fecha: string): string {
 
 export default async function PaginaAlumno({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const alumno = await obtenerAlumno(id);
+  const [alumno, conceptos, todosLosPagos] = await Promise.all([
+    obtenerAlumno(id),
+    listarConceptosPago(),
+    listarPagos({ alumnoId: id }),
+  ]);
   if (!alumno) notFound();
   const nombreCompleto = `${alumno.nombre} ${alumno.apellido}`;
 
@@ -38,10 +43,8 @@ export default async function PaginaAlumno({ params }: { params: Promise<{ id: s
         {!alumno.activo && <p className="suave">Alumno inactivo</p>}
       </section>
 
-      <section className="tarjeta">
-        <h2>Pagos</h2>
-        <p className="suave">Sin registros</p>
-      </section>
+      <h2>Pagos</h2>
+      <GestionPagos alumnos={[]} conceptos={conceptos} pagos={todosLosPagos} alumnoIdFijo={id} mostrarTotal={false} />
 
       <section className="tarjeta">
         <h2>Notas</h2>
