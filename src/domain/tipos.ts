@@ -7,6 +7,7 @@ export interface ItemLista {
   nombre: string;
   categoria?: string | null;
   activo: boolean;
+  montoCuota?: number | null;
 }
 
 export interface Pago {

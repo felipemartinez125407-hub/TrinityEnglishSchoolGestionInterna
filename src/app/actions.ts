@@ -185,6 +185,7 @@ export async function guardarItemListaAction(
       String(formData.get('nombre') ?? ''),
       String(formData.get('categoria') ?? '') || undefined,
       String(formData.get('id') ?? '') || undefined,
+      String(formData.get('montoCuota') ?? ''),
     );
     revalidarListas();
     return { ok: true, mensaje: 'Guardado', errores: {} };

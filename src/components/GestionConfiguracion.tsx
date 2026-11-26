@@ -28,7 +28,7 @@ export function GestionConfiguracion({ umbral, listas }: Props) {
         {estado.mensaje && <p className={estado.ok ? 'mensaje' : 'mensaje error'}>{estado.mensaje}</p>}
       </section>
 
-      <ListaEditable tipo="cursos" titulo="Cursos" items={listas.cursos} />
+      <ListaEditable tipo="cursos" titulo="Cursos" items={listas.cursos} conMontoCuota />
       <ListaEditable tipo="conceptosPago" titulo="Conceptos de pago" items={listas.conceptosPago} />
       <ListaEditable tipo="categoriasGasto" titulo="Categorías de gasto" items={listas.categoriasGasto} />
       <ListaEditable tipo="tiposExamen" titulo="Tipos de examen" items={listas.tiposExamen} conCategoria />

@@ -65,6 +65,13 @@ export function validarGasto(input: GastoForm): Record<string, string> {
   return errores;
 }
 
+export function validarMontoCuota(valor: string | number | null | undefined): Record<string, string> {
+  if (valor === '' || valor === null || valor === undefined) return {};
+  const monto = typeof valor === 'number' ? valor : Number(valor);
+  if (Number.isFinite(monto) && monto >= 0) return {};
+  return { montoCuota: 'Ingresá un monto válido.' };
+}
+
 export function validarItemLista(input: { nombre: string; categoria?: string }): Record<string, string> {
   const errores: Record<string, string> = {};
 

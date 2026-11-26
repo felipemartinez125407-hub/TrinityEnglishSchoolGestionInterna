@@ -5,6 +5,7 @@ import {
   validarAlumno,
   validarGasto,
   validarItemLista,
+  validarMontoCuota,
   validarNota,
   validarPago,
   type AlumnoForm,
@@ -373,7 +374,7 @@ export async function listarItemsLista(tipo: TipoLista): Promise<ItemLista[]> {
   const db = getDb();
   switch (tipo) {
     case 'cursos':
-      return db.select({ id: cursos.id, nombre: cursos.nombre, activo: cursos.activo }).from(cursos).orderBy(cursos.nombre);
+      return db.select({ id: cursos.id, nombre: cursos.nombre, activo: cursos.activo, montoCuota: cursos.montoCuota }).from(cursos).orderBy(cursos.nombre);
     case 'conceptosPago':
       return db.select({ id: conceptosPago.id, nombre: conceptosPago.nombre, activo: conceptosPago.activo }).from(conceptosPago).orderBy(conceptosPago.nombre);
     case 'categoriasGasto':
@@ -388,12 +389,19 @@ export async function guardarItemLista(
   nombre: string,
   categoria?: string,
   id?: string,
+  montoCuota?: string | number | null,
 ): Promise<void> {
-  const errores = validarItemLista(tipo === 'tiposExamen' ? { nombre, categoria } : { nombre });
+  const errores = {
+    ...validarItemLista(tipo === 'tiposExamen' ? { nombre, categoria } : { nombre }),
+    ...validarMontoCuota(montoCuota),
+  };
   if (Object.keys(errores).length > 0) throw new Error(JSON.stringify(errores));
 
   const db = getDb();
   const nombreLimpio = nombre.trim();
+  const montoCuotaLimpio = montoCuota === '' || montoCuota === null || montoCuota === undefined
+    ? null
+    : Number(montoCuota);
 
   if (tipo === 'tiposExamen') {
     const valores = { nombre: nombreLimpio, categoria: categoria as 'parcial' | 'final' };
@@ -408,9 +416,9 @@ export async function guardarItemLista(
 
   if (tipo === 'cursos') {
     if (id) {
-      await db.update(cursos).set({ nombre: nombreLimpio }).where(eq(cursos.id, id));
+      await db.update(cursos).set({ nombre: nombreLimpio, montoCuota: montoCuotaLimpio }).where(eq(cursos.id, id));
     } else {
-      const [fila] = await db.insert(cursos).values({ nombre: nombreLimpio }).onConflictDoNothing().returning({ id: cursos.id });
+      const [fila] = await db.insert(cursos).values({ nombre: nombreLimpio, montoCuota: montoCuotaLimpio }).onConflictDoNothing().returning({ id: cursos.id });
       if (!fila) throw new Error('Ya existe ese nombre.');
     }
     return;

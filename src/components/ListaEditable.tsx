@@ -11,9 +11,10 @@ interface Props {
   titulo: string;
   items: ItemLista[];
   conCategoria?: boolean;
+  conMontoCuota?: boolean;
 }
 
-export function ListaEditable({ tipo, titulo, items, conCategoria = false }: Props) {
+export function ListaEditable({ tipo, titulo, items, conCategoria = false, conMontoCuota = false }: Props) {
   const [estado, action, pendiente] = useActionState(guardarItemListaAction, estadoAccionInicial);
 
   return (
@@ -43,13 +44,27 @@ export function ListaEditable({ tipo, titulo, items, conCategoria = false }: Pro
 
       <table className="tabla">
         <thead>
-          <tr><th>Nombre</th>{conCategoria && <th>Categoría</th>}<th>Estado</th><th>Acciones</th></tr>
+          <tr><th>Nombre</th>{conCategoria && <th>Categoría</th>}{conMontoCuota && <th>Cuota mensual</th>}<th>Estado</th><th>Acciones</th></tr>
         </thead>
         <tbody>
           {items.map((item) => (
             <tr key={item.id}>
               <td>{item.nombre}</td>
               {conCategoria && <td>{item.categoria}</td>}
+              {conMontoCuota && (
+                <td>
+                  <form action={action} className="fila">
+                    <input type="hidden" name="tipo" value={tipo} />
+                    <input type="hidden" name="nombre" value={item.nombre} />
+                    <input type="hidden" name="id" value={item.id} />
+                    <div className="campo">
+                      <label htmlFor={`monto-${item.id}`}>Cuota mensual de {item.nombre}</label>
+                      <input id={`monto-${item.id}`} name="montoCuota" type="number" min="0" step="0.01" defaultValue={item.montoCuota ?? ''} />
+                    </div>
+                    <button type="submit" disabled={pendiente}>Guardar {item.nombre}</button>
+                  </form>
+                </td>
+              )}
               <td>{item.activo ? 'activo' : 'inactivo'}</td>
               <td>
                 {item.activo && (

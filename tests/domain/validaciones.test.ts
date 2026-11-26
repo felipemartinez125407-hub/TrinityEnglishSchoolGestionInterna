@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { validarAlumno, validarGasto, validarItemLista, validarNota, validarPago, type AlumnoForm, type GastoForm, type NotaForm, type PagoForm } from '@/domain/validaciones';
+import { validarAlumno, validarGasto, validarItemLista, validarMontoCuota, validarNota, validarPago, type AlumnoForm, type GastoForm, type NotaForm, type PagoForm } from '@/domain/validaciones';
 
 function base(cambios: Partial<AlumnoForm> = {}): AlumnoForm {
   return {
@@ -91,4 +91,14 @@ describe('validarItemLista', () => {
   it('rechaza nombre vacío', () => expect(validarItemLista({ nombre: '  ' }).nombre).toBeDefined());
   it('exige categoría válida en tipos de examen', () => expect(validarItemLista({ nombre: 'Examen', categoria: 'otra' }).categoria).toBeDefined());
   it('acepta categoría parcial', () => expect(validarItemLista({ nombre: 'Parcial 4', categoria: 'parcial' })).toEqual({}));
+});
+
+describe('validarMontoCuota', () => {
+  it('valida el monto de cuota por curso', () => {
+    expect(validarMontoCuota('')).toEqual({});
+    expect(validarMontoCuota('123.50')).toEqual({});
+    expect(validarMontoCuota('0')).toEqual({});
+    expect(validarMontoCuota('-1')).toEqual({ montoCuota: 'Ingresá un monto válido.' });
+    expect(validarMontoCuota('abc')).toEqual({ montoCuota: 'Ingresá un monto válido.' });
+  });
 });

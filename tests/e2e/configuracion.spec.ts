@@ -15,4 +15,10 @@ test('configurar listas, umbral y descargar respaldo', async ({ page }) => {
   const descarga = page.waitForEvent('download');
   await page.getByRole('link', { name: 'Descargar respaldo' }).click();
   expect((await descarga).suggestedFilename()).toMatch(/trinity-respaldo-\d{4}-\d{2}-\d{2}\.json/);
+
+  await page.getByLabel('Cuota mensual de Kids 1').fill('123');
+  await page.getByRole('button', { name: 'Guardar Kids 1' }).click();
+  await expect(cursos.getByText('Guardado')).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel('Cuota mensual de Kids 1')).toHaveValue('123');
 });
