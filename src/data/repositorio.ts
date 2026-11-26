@@ -3,6 +3,7 @@ import { cuotasFaltantes, mesesGeneracion } from '@/domain/calculos';
 import type { AlumnoConCurso, Gasto, ItemLista, Nota, Pago, TipoLista } from '@/domain/tipos';
 import {
   validarAlumno,
+  validarCuotasRepetidas,
   validarGasto,
   validarItemLista,
   validarMontoCuota,
@@ -143,6 +144,9 @@ export async function asegurarCuotasDelPeriodo(): Promise<void> {
   const generados = (await listarPagos()).filter((pago) => pago.esGenerada);
   const faltantes = cuotasFaltantes(alumnos, generados, meses, montosPorCurso);
   if (faltantes.length === 0) return;
+
+  const erroresCuotas = validarCuotasRepetidas(faltantes);
+  if (Object.keys(erroresCuotas).length > 0) throw new Error(JSON.stringify(erroresCuotas));
 
   await getDb().insert(pagos).values(faltantes.map((cuota) => ({
     alumnoId: cuota.alumnoId,

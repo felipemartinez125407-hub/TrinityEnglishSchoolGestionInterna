@@ -72,6 +72,22 @@ export function validarMontoCuota(valor: string | number | null | undefined): Re
   return { montoCuota: 'Ingresá un monto válido.' };
 }
 
+export interface CuotaParaValidar {
+  alumnoId: string;
+  anioCuota: number;
+  mesCuota: number;
+}
+
+export function validarCuotasRepetidas(cuotas: CuotaParaValidar[]): Record<string, string> {
+  const vistas = new Set<string>();
+  for (const cuota of cuotas) {
+    const clave = `${cuota.alumnoId}:${cuota.anioCuota}:${cuota.mesCuota}`;
+    if (vistas.has(clave)) return { cuotas: 'No puede haber dos cuotas para el mismo alumno y período.' };
+    vistas.add(clave);
+  }
+  return {};
+}
+
 export function validarItemLista(input: { nombre: string; categoria?: string }): Record<string, string> {
   const errores: Record<string, string> = {};
 

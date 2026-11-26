@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { validarAlumno, validarGasto, validarItemLista, validarMontoCuota, validarNota, validarPago, type AlumnoForm, type GastoForm, type NotaForm, type PagoForm } from '@/domain/validaciones';
+import { validarAlumno, validarCuotasRepetidas, validarGasto, validarItemLista, validarMontoCuota, validarNota, validarPago, type AlumnoForm, type GastoForm, type NotaForm, type PagoForm } from '@/domain/validaciones';
 
 function base(cambios: Partial<AlumnoForm> = {}): AlumnoForm {
   return {
@@ -63,6 +63,23 @@ function gastoBase(cambios: Partial<GastoForm> = {}): GastoForm {
     ...cambios,
   };
 }
+
+describe('validarCuotasRepetidas', () => {
+  it('rechaza dos cuotas del mismo alumno y período', () => {
+    const errores = validarCuotasRepetidas([
+      { alumnoId: 'a1', anioCuota: 2026, mesCuota: 5 },
+      { alumnoId: 'a1', anioCuota: 2026, mesCuota: 5 },
+    ]);
+    expect(errores.cuotas).toBeDefined();
+  });
+
+  it('acepta cuotas del mismo período para alumnos distintos', () => {
+    expect(validarCuotasRepetidas([
+      { alumnoId: 'a1', anioCuota: 2026, mesCuota: 5 },
+      { alumnoId: 'a2', anioCuota: 2026, mesCuota: 5 },
+    ])).toEqual({});
+  });
+});
 
 describe('validarGasto', () => {
   it('rechaza concepto vacío', () => expect(validarGasto(gastoBase({ concepto: '' })).concepto).toBeDefined());

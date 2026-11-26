@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { eq } from 'drizzle-orm';
+import { validarCuotasRepetidas } from '@/domain/validaciones';
 import { getDb } from './db';
 import {
   alumnos,
@@ -171,6 +172,14 @@ async function main() {
       esGenerada: false,
     });
   });
+
+  const cuotasSemilla = pagosSemilla.flatMap((pago) =>
+    pago.esGenerada && pago.anioCuota != null && pago.mesCuota != null
+      ? [{ alumnoId: pago.alumnoId, anioCuota: pago.anioCuota, mesCuota: pago.mesCuota }]
+      : [],
+  );
+  const erroresCuotas = validarCuotasRepetidas(cuotasSemilla);
+  if (Object.keys(erroresCuotas).length > 0) throw new Error(JSON.stringify(erroresCuotas));
 
   await db.insert(pagos).values(pagosSemilla).onConflictDoNothing();
 
