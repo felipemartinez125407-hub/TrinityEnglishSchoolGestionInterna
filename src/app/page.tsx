@@ -6,12 +6,13 @@ import {
   listarNotas,
   listarPagos,
   obtenerConfiguracion,
+  obtenerConceptoIdPorNombre,
 } from '@/data/repositorio';
 import {
+  alumnosConDeudaCuotas,
   alumnosConNotasBajas,
   gastosDelMes,
   ingresosDelMes,
-  montoCuotasPendientes,
 } from '@/domain/calculos';
 
 export const dynamic = 'force-dynamic';
@@ -25,17 +26,19 @@ export default async function PaginaInicial() {
   const anio = ahora.getFullYear();
   const mes = ahora.getMonth() + 1;
 
-  const [alumnos, pagos, gastos, notas, umbralTexto] = await Promise.all([
+  const [alumnos, pagos, gastos, notas, umbralTexto, conceptoCuotaId] = await Promise.all([
     listarAlumnos({ soloActivos: true }),
     listarPagos(),
     listarGastos(),
     listarNotas({ anioLectivo: anio }),
     obtenerConfiguracion('umbral_notas_bajas', '6'),
+    obtenerConceptoIdPorNombre('Cuota'),
   ]);
 
   const ingresos = ingresosDelMes(pagos, anio, mes);
   const egresos = gastosDelMes(gastos, anio, mes);
-  const pendientes = montoCuotasPendientes(pagos, anio);
+  const deudas = alumnosConDeudaCuotas(pagos, alumnos, conceptoCuotaId ?? '', anio, mes);
+  const pendientes = deudas.reduce((total, deuda) => total + deuda.total, 0);
   const umbral = Number(umbralTexto) || 6;
   const notasBajas = alumnosConNotasBajas(notas, alumnos, anio, umbral);
 
@@ -53,6 +56,29 @@ export default async function PaginaInicial() {
       <section className="tarjeta">
         <h2>Ingresos vs gastos</h2>
         <GraficoIngresosGastos ingresos={ingresos} gastos={egresos} />
+      </section>
+
+      <section className="tarjeta">
+        <h2>Cuotas pendientes</h2>
+        {deudas.length === 0 ? (
+          <p className="suave">Ningún alumno debe cuotas de este período.</p>
+        ) : (
+          <table className="tabla">
+            <thead>
+              <tr><th>Alumno</th><th>Curso</th><th>Meses</th><th>Total</th></tr>
+            </thead>
+            <tbody>
+              {deudas.map((deuda) => (
+                <tr key={deuda.alumnoId}>
+                  <td><Link href={`/alumnos/${deuda.alumnoId}`}>{deuda.nombreCompleto}</Link></td>
+                  <td>{deuda.cursoNombre ?? '—'}</td>
+                  <td>{deuda.cuotas.map((cuota) => `${String(cuota.mes).padStart(2, '0')}/${cuota.anio}`).join(', ')}</td>
+                  <td>{money(deuda.total)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
       </section>
 
       <section className="tarjeta">

@@ -17,6 +17,8 @@ test('registrar pago y verlo en ingresos', async ({ page }) => {
   await page.getByLabel('Alumno').selectOption({ label: `${nombre} Pérez` });
   await page.getByLabel('Fecha').fill('2026-05-02');
   await page.getByLabel('Concepto').selectOption({ label: 'Cuota' });
+  await page.getByLabel('Mes de la cuota').selectOption('5');
+  await page.getByLabel('Año de la cuota').fill('2026');
   await page.getByLabel('Monto').fill('100');
   await page.getByRole('button', { name: 'Guardar pago' }).click();
   await expect(page.getByText('Pago guardado')).toBeVisible();
