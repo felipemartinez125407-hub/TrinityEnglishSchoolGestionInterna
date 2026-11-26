@@ -1,5 +1,13 @@
 export type EstadoPago = 'pagado' | 'pendiente' | 'anulado';
 export type CategoriaExamen = 'parcial' | 'final';
+export type TipoLista = 'cursos' | 'conceptosPago' | 'categoriasGasto' | 'tiposExamen';
+
+export interface ItemLista {
+  id: string;
+  nombre: string;
+  categoria?: string | null;
+  activo: boolean;
+}
 
 export interface Pago {
   id?: string;

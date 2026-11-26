@@ -5,7 +5,6 @@ const enlaces = [
   { href: '/alumnos', texto: 'Alumnos' },
   { href: '/pagos', texto: 'Pagos' },
   { href: '/gastos', texto: 'Gastos' },
-  { href: '/examenes', texto: 'Exámenes' },
   { href: '/configuracion', texto: 'Configuración' },
 ];
 

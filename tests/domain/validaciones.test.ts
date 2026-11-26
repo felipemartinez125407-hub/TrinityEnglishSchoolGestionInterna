@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { validarAlumno, validarGasto, validarNota, validarPago, type AlumnoForm, type GastoForm, type NotaForm, type PagoForm } from '@/domain/validaciones';
+import { validarAlumno, validarGasto, validarItemLista, validarNota, validarPago, type AlumnoForm, type GastoForm, type NotaForm, type PagoForm } from '@/domain/validaciones';
 
 function base(cambios: Partial<AlumnoForm> = {}): AlumnoForm {
   return {
@@ -85,4 +85,10 @@ describe('validarNota', () => {
   it('rechaza nota fuera de rango', () => expect(validarNota(notaBase({ nota: 11 })).nota).toBeDefined());
   it('exige nota si no está pendiente', () => expect(validarNota(notaBase({ nota: null })).nota).toBeDefined());
   it('acepta pendiente sin nota', () => expect(validarNota(notaBase({ nota: null, pendiente: true }))).toEqual({}));
+});
+
+describe('validarItemLista', () => {
+  it('rechaza nombre vacío', () => expect(validarItemLista({ nombre: '  ' }).nombre).toBeDefined());
+  it('exige categoría válida en tipos de examen', () => expect(validarItemLista({ nombre: 'Examen', categoria: 'otra' }).categoria).toBeDefined());
+  it('acepta categoría parcial', () => expect(validarItemLista({ nombre: 'Parcial 4', categoria: 'parcial' })).toEqual({}));
 });

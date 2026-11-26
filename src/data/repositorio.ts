@@ -1,8 +1,9 @@
 import { and, eq, getTableColumns, ilike, like, or } from 'drizzle-orm';
-import type { AlumnoConCurso, Gasto, Nota, Pago } from '@/domain/tipos';
+import type { AlumnoConCurso, Gasto, ItemLista, Nota, Pago, TipoLista } from '@/domain/tipos';
 import {
   validarAlumno,
   validarGasto,
+  validarItemLista,
   validarNota,
   validarPago,
   type AlumnoForm,
@@ -268,4 +269,115 @@ export async function guardarConfiguracion(clave: string, valor: string): Promis
     .insert(configuracion)
     .values({ clave, valor })
     .onConflictDoUpdate({ target: configuracion.clave, set: { valor } });
+}
+
+export async function listarItemsLista(tipo: TipoLista): Promise<ItemLista[]> {
+  const db = getDb();
+  switch (tipo) {
+    case 'cursos':
+      return db.select({ id: cursos.id, nombre: cursos.nombre, activo: cursos.activo }).from(cursos).orderBy(cursos.nombre);
+    case 'conceptosPago':
+      return db.select({ id: conceptosPago.id, nombre: conceptosPago.nombre, activo: conceptosPago.activo }).from(conceptosPago).orderBy(conceptosPago.nombre);
+    case 'categoriasGasto':
+      return db.select({ id: categoriasGasto.id, nombre: categoriasGasto.nombre, activo: categoriasGasto.activo }).from(categoriasGasto).orderBy(categoriasGasto.nombre);
+    case 'tiposExamen':
+      return db.select({ id: tiposExamen.id, nombre: tiposExamen.nombre, categoria: tiposExamen.categoria, activo: tiposExamen.activo }).from(tiposExamen).orderBy(tiposExamen.nombre);
+  }
+}
+
+export async function guardarItemLista(
+  tipo: TipoLista,
+  nombre: string,
+  categoria?: string,
+  id?: string,
+): Promise<void> {
+  const errores = validarItemLista(tipo === 'tiposExamen' ? { nombre, categoria } : { nombre });
+  if (Object.keys(errores).length > 0) throw new Error(JSON.stringify(errores));
+
+  const db = getDb();
+  const nombreLimpio = nombre.trim();
+
+  if (tipo === 'tiposExamen') {
+    const valores = { nombre: nombreLimpio, categoria: categoria as 'parcial' | 'final' };
+    if (id) {
+      await db.update(tiposExamen).set(valores).where(eq(tiposExamen.id, id));
+    } else {
+      const [fila] = await db.insert(tiposExamen).values(valores).onConflictDoNothing().returning({ id: tiposExamen.id });
+      if (!fila) throw new Error('Ya existe ese nombre.');
+    }
+    return;
+  }
+
+  if (tipo === 'cursos') {
+    if (id) {
+      await db.update(cursos).set({ nombre: nombreLimpio }).where(eq(cursos.id, id));
+    } else {
+      const [fila] = await db.insert(cursos).values({ nombre: nombreLimpio }).onConflictDoNothing().returning({ id: cursos.id });
+      if (!fila) throw new Error('Ya existe ese nombre.');
+    }
+    return;
+  }
+
+  if (tipo === 'conceptosPago') {
+    if (id) {
+      await db.update(conceptosPago).set({ nombre: nombreLimpio }).where(eq(conceptosPago.id, id));
+    } else {
+      const [fila] = await db.insert(conceptosPago).values({ nombre: nombreLimpio }).onConflictDoNothing().returning({ id: conceptosPago.id });
+      if (!fila) throw new Error('Ya existe ese nombre.');
+    }
+    return;
+  }
+
+  if (id) {
+    await db.update(categoriasGasto).set({ nombre: nombreLimpio }).where(eq(categoriasGasto.id, id));
+  } else {
+    const [fila] = await db.insert(categoriasGasto).values({ nombre: nombreLimpio }).onConflictDoNothing().returning({ id: categoriasGasto.id });
+    if (!fila) throw new Error('Ya existe ese nombre.');
+  }
+}
+
+export async function inactivarItemLista(tipo: TipoLista, id: string): Promise<void> {
+  const db = getDb();
+  switch (tipo) {
+    case 'cursos':
+      await db.update(cursos).set({ activo: false }).where(eq(cursos.id, id));
+      break;
+    case 'conceptosPago':
+      await db.update(conceptosPago).set({ activo: false }).where(eq(conceptosPago.id, id));
+      break;
+    case 'categoriasGasto':
+      await db.update(categoriasGasto).set({ activo: false }).where(eq(categoriasGasto.id, id));
+      break;
+    case 'tiposExamen':
+      await db.update(tiposExamen).set({ activo: false }).where(eq(tiposExamen.id, id));
+      break;
+  }
+}
+
+export async function exportarRespaldo(): Promise<object> {
+  const db = getDb();
+  const [listaCursos, listaAlumnos, listaConceptos, listaPagos, listaCategorias, listaGastos, listaTipos, listaNotas, listaConfig] = await Promise.all([
+    db.select().from(cursos),
+    db.select().from(alumnos),
+    db.select().from(conceptosPago),
+    db.select().from(pagos),
+    db.select().from(categoriasGasto),
+    db.select().from(gastos),
+    db.select().from(tiposExamen),
+    db.select().from(notas),
+    db.select().from(configuracion),
+  ]);
+
+  return {
+    exportadoEn: new Date().toISOString(),
+    cursos: listaCursos,
+    alumnos: listaAlumnos,
+    conceptosPago: listaConceptos,
+    pagos: listaPagos,
+    categoriasGasto: listaCategorias,
+    gastos: listaGastos,
+    tiposExamen: listaTipos,
+    notas: listaNotas,
+    configuracion: listaConfig,
+  };
 }

@@ -7,11 +7,15 @@ import {
   anularPago,
   guardarAlumno,
   guardarGasto,
+  guardarConfiguracion,
+  guardarItemLista,
   guardarNota,
   guardarPago,
   inactivarAlumno,
+  inactivarItemLista,
 } from '@/data/repositorio';
 import type { EstadoAccion } from '@/domain/estado-accion';
+import type { TipoLista } from '@/domain/tipos';
 import type { AlumnoForm, GastoForm, NotaForm, PagoForm } from '@/domain/validaciones';
 
 export async function guardarAlumnoAction(
@@ -155,4 +159,55 @@ export async function guardarNotaAction(
 export async function anularNotaAction(id: string, alumnoId: string): Promise<void> {
   await anularNota(id);
   revalidatePath(`/alumnos/${alumnoId}`);
+}
+
+function revalidarListas(): void {
+  revalidatePath('/configuracion');
+  revalidatePath('/alumnos/nuevo');
+  revalidatePath('/pagos');
+  revalidatePath('/gastos');
+}
+
+export async function guardarItemListaAction(
+  _estado: EstadoAccion,
+  formData: FormData,
+): Promise<EstadoAccion> {
+  const tipo = String(formData.get('tipo') ?? '') as TipoLista;
+  const tiposValidos: TipoLista[] = ['cursos', 'conceptosPago', 'categoriasGasto', 'tiposExamen'];
+  if (!tiposValidos.includes(tipo)) {
+    return { ok: false, mensaje: 'Tipo de lista no válido.', errores: {} };
+  }
+
+  try {
+    await guardarItemLista(
+      tipo,
+      String(formData.get('nombre') ?? ''),
+      String(formData.get('categoria') ?? '') || undefined,
+      String(formData.get('id') ?? '') || undefined,
+    );
+    revalidarListas();
+    return { ok: true, mensaje: 'Guardado', errores: {} };
+  } catch (error) {
+    return resultadoError(error, 'No se pudo guardar. Intente nuevamente.');
+  }
+}
+
+export async function inactivarItemListaAction(tipo: TipoLista, id: string): Promise<void> {
+  await inactivarItemLista(tipo, id);
+  revalidarListas();
+}
+
+export async function guardarUmbralAction(
+  _estado: EstadoAccion,
+  formData: FormData,
+): Promise<EstadoAccion> {
+  const valor = Number(formData.get('umbral'));
+  if (!Number.isInteger(valor) || valor < 1 || valor > 10) {
+    return { ok: false, mensaje: 'El umbral debe estar entre 1 y 10.', errores: { umbral: 'Valor no válido.' } };
+  }
+
+  await guardarConfiguracion('umbral_notas_bajas', String(valor));
+  revalidatePath('/');
+  revalidatePath('/configuracion');
+  return { ok: true, mensaje: 'Umbral guardado', errores: {} };
 }

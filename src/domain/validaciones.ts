@@ -65,6 +65,17 @@ export function validarGasto(input: GastoForm): Record<string, string> {
   return errores;
 }
 
+export function validarItemLista(input: { nombre: string; categoria?: string }): Record<string, string> {
+  const errores: Record<string, string> = {};
+
+  if (!input.nombre.trim()) errores.nombre = 'Ingrese el nombre.';
+  if (input.categoria !== undefined && !['parcial', 'final'].includes(input.categoria)) {
+    errores.categoria = 'Elija parcial o final.';
+  }
+
+  return errores;
+}
+
 export interface NotaForm {
   alumnoId: string;
   anioLectivo: number;
