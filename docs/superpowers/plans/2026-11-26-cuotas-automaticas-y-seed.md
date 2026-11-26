@@ -290,7 +290,7 @@ git commit -m "feat: generar cuotas automaticamente y pagar cuotas existentes"
 **Files:**
 - Modify: `src/domain/tipos.ts`
 - Modify: `src/data/repositorio.ts`
-- Modify: `src/data/validaciones.ts`
+- Modify: `src/domain/validaciones.ts`
 - Modify: `src/app/actions.ts`
 - Modify: `src/components/ListaEditable.tsx`
 - Modify: `src/components/GestionConfiguracion.tsx`
@@ -348,7 +348,7 @@ Expected: PASS.
 - [ ] **Step 6: Commit**
 
 ```bash
-git add src/domain/tipos.ts src/data/repositorio.ts src/data/validaciones.ts src/app/actions.ts src/components/ListaEditable.tsx src/components/GestionConfiguracion.tsx tests/e2e/configuracion.spec.ts tests/domain/validaciones.test.ts
+git add src/domain/tipos.ts src/data/repositorio.ts src/domain/validaciones.ts src/app/actions.ts src/components/ListaEditable.tsx src/components/GestionConfiguracion.tsx tests/e2e/configuracion.spec.ts tests/domain/validaciones.test.ts
 git commit -m "feat: editar monto de cuota por curso"
 ```
 
