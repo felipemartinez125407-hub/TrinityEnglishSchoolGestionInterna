@@ -11,7 +11,7 @@ import {
   type PagoForm,
 } from '@/domain/validaciones';
 import { getDb } from './db';
-import { alumnos, categoriasGasto, conceptosPago, cursos, gastos, notas, pagos, tiposExamen } from './schema';
+import { alumnos, categoriasGasto, conceptosPago, configuracion, cursos, gastos, notas, pagos, tiposExamen } from './schema';
 
 function errorDeDuplicado(error: unknown): string | null {
   const mensaje = error instanceof Error ? error.message : String(error);
@@ -252,4 +252,20 @@ export async function guardarNota(input: NotaForm): Promise<string> {
 
 export async function anularNota(id: string): Promise<void> {
   await getDb().update(notas).set({ nota: null, pendiente: true }).where(eq(notas.id, id));
+}
+
+export async function obtenerConfiguracion(clave: string, valorPorDefecto: string): Promise<string> {
+  const [fila] = await getDb()
+    .select({ valor: configuracion.valor })
+    .from(configuracion)
+    .where(eq(configuracion.clave, clave))
+    .limit(1);
+  return fila?.valor ?? valorPorDefecto;
+}
+
+export async function guardarConfiguracion(clave: string, valor: string): Promise<void> {
+  await getDb()
+    .insert(configuracion)
+    .values({ clave, valor })
+    .onConflictDoUpdate({ target: configuracion.clave, set: { valor } });
 }

@@ -1,4 +1,4 @@
-import type { Nota, Pago } from './tipos';
+import type { Alumno, Nota, Pago } from './tipos';
 
 function redondear(valor: number): number {
   return Math.round(valor * 100) / 100;
@@ -26,6 +26,32 @@ export function promediosPorAlumno(
     parciales: promedio(notasDe('parcial')),
     finales: promedio(notasDe('final')),
   };
+}
+
+export function alumnosConNotasBajas(
+  notas: Nota[],
+  alumnos: Alumno[],
+  anioLectivo: number,
+  umbral: number,
+): Array<{
+  alumnoId: string;
+  nombreCompleto: string;
+  promedios: { parciales: number | null; finales: number | null };
+}> {
+  return alumnos
+    .filter((alumno) => alumno.activo)
+    .flatMap((alumno) => {
+      const promedios = promediosPorAlumno(notas, alumno.id, anioLectivo);
+      const bajo = [promedios.parciales, promedios.finales].some(
+        (valor) => valor !== null && valor <= umbral,
+      );
+      if (!bajo) return [];
+      return [{
+        alumnoId: alumno.id,
+        nombreCompleto: `${alumno.nombre} ${alumno.apellido}`,
+        promedios,
+      }];
+    });
 }
 
 export function ingresosDelMes(pagos: Pago[], anio: number, mes: number): number {

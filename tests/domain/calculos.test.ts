@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { Nota, Pago } from '@/domain/tipos';
+import type { Alumno, Nota, Pago } from '@/domain/tipos';
 import {
+  alumnosConNotasBajas,
   esPagoDuplicado,
   gastosDelMes,
   ingresosDelMes,
@@ -55,6 +56,39 @@ describe('gastosDelMes', () => {
       { id: 'g2', fecha: '2026-05-03', concepto: 'Luz', monto: 100, categoriaId: 'servicios', nota: null, anulado: true },
     ];
     expect(gastosDelMes(gastos, 2026, 5)).toBe(500);
+  });
+});
+
+describe('alumnosConNotasBajas', () => {
+  const alumno = (id: string, activo: boolean): Alumno => ({
+    id,
+    nombre: 'Ana',
+    apellido: 'Pérez',
+    dni: '30123456',
+    telefono: '3431234567',
+    esMenor: false,
+    tutorNombre: null,
+    tutorDni: null,
+    tutorTelefono: null,
+    cursoId: null,
+    anioLectivo: 2026,
+    fechaInscripcion: '2026-02-01',
+    activo,
+    observaciones: null,
+  });
+
+  it('incluye activos con algún promedio menor o igual al umbral', () => {
+    const alumnos = [alumno('a1', true), alumno('a2', true), alumno('a3', false)];
+    const notas: Nota[] = [
+      { alumnoId: 'a1', anioLectivo: 2026, tipoId: 'p1', categoria: 'parcial', fecha: '2026-04-10', nota: 5, pendiente: false },
+      { alumnoId: 'a2', anioLectivo: 2026, tipoId: 'p1', categoria: 'parcial', fecha: '2026-04-10', nota: 9, pendiente: false },
+      { alumnoId: 'a2', anioLectivo: 2026, tipoId: 'f1', categoria: 'final', fecha: '2026-07-10', nota: 8, pendiente: false },
+      { alumnoId: 'a3', anioLectivo: 2026, tipoId: 'p1', categoria: 'parcial', fecha: '2026-04-10', nota: 4, pendiente: false },
+    ];
+
+    const resultado = alumnosConNotasBajas(notas, alumnos, 2026, 6);
+    expect(resultado.map((item) => item.alumnoId)).toEqual(['a1']);
+    expect(resultado[0].nombreCompleto).toBe('Ana Pérez');
   });
 });
 

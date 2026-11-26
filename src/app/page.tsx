@@ -1,3 +1,81 @@
-export default function PaginaInicial() {
-  return <h1>Dashboard en construcción</h1>;
+import Link from 'next/link';
+import { GraficoIngresosGastos } from '@/components/GraficoIngresosGastos';
+import {
+  listarAlumnos,
+  listarGastos,
+  listarNotas,
+  listarPagos,
+  obtenerConfiguracion,
+} from '@/data/repositorio';
+import {
+  alumnosConNotasBajas,
+  gastosDelMes,
+  ingresosDelMes,
+  montoCuotasPendientes,
+} from '@/domain/calculos';
+
+export const dynamic = 'force-dynamic';
+
+function money(valor: number): string {
+  return `$ ${valor.toFixed(2).replace(/\.00$/, '')}`;
+}
+
+export default async function PaginaInicial() {
+  const ahora = new Date();
+  const anio = ahora.getFullYear();
+  const mes = ahora.getMonth() + 1;
+
+  const [alumnos, pagos, gastos, notas, umbralTexto] = await Promise.all([
+    listarAlumnos({ soloActivos: true }),
+    listarPagos(),
+    listarGastos(),
+    listarNotas({ anioLectivo: anio }),
+    obtenerConfiguracion('umbral_notas_bajas', '6'),
+  ]);
+
+  const ingresos = ingresosDelMes(pagos, anio, mes);
+  const egresos = gastosDelMes(gastos, anio, mes);
+  const pendientes = montoCuotasPendientes(pagos, anio);
+  const umbral = Number(umbralTexto) || 6;
+  const notasBajas = alumnosConNotasBajas(notas, alumnos, anio, umbral);
+
+  return (
+    <>
+      <h1>Dashboard</h1>
+
+      <section className="tarjeta">
+        <p><strong>Alumnos activos:</strong> {alumnos.length}</p>
+        <p><strong>Ingresos del mes:</strong> {money(ingresos)}</p>
+        <p><strong>Gastos del mes:</strong> {money(egresos)}</p>
+        <p><strong>Cuotas pendientes:</strong> {money(pendientes)}</p>
+      </section>
+
+      <section className="tarjeta">
+        <h2>Ingresos vs gastos</h2>
+        <GraficoIngresosGastos ingresos={ingresos} gastos={egresos} />
+      </section>
+
+      <section className="tarjeta">
+        <h2>Alumnos con notas bajas</h2>
+        {notasBajas.length === 0 ? (
+          <p className="suave">Ninguno por debajo de {umbral}</p>
+        ) : (
+          <table className="tabla">
+            <thead>
+              <tr><th>Alumno</th><th>Promedio de parciales</th><th>Promedio de finales</th></tr>
+            </thead>
+            <tbody>
+              {notasBajas.map((item) => (
+                <tr key={item.alumnoId}>
+                  <td><Link href={`/alumnos/${item.alumnoId}`}>{item.nombreCompleto}</Link></td>
+                  <td>{item.promedios.parciales ?? '—'}</td>
+                  <td>{item.promedios.finales ?? '—'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </section>
+    </>
+  );
 }
