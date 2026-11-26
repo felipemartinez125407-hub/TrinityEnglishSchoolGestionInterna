@@ -1,0 +1,52 @@
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import { obtenerAlumno } from '@/data/repositorio';
+
+export const dynamic = 'force-dynamic';
+
+function fechaVisible(fecha: string): string {
+  const [anio, mes, dia] = fecha.split('-');
+  return `${dia}/${mes}/${anio}`;
+}
+
+export default async function PaginaAlumno({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const alumno = await obtenerAlumno(id);
+  if (!alumno) notFound();
+  const nombreCompleto = `${alumno.nombre} ${alumno.apellido}`;
+
+  return (
+    <>
+      <h1>{nombreCompleto}</h1>
+      <p><Link href="/alumnos">Volver a alumnos</Link> · <Link href={`/alumnos/${id}/editar`}>Editar</Link></p>
+
+      <section className="tarjeta">
+        <h2>Datos del alumno</h2>
+        <p><strong>Curso:</strong> {alumno.cursoNombre ?? '—'}</p>
+        <p><strong>Año lectivo:</strong> {alumno.anioLectivo}</p>
+        <p><strong>DNI:</strong> {alumno.dni}</p>
+        <p><strong>Teléfono:</strong> {alumno.telefono}</p>
+        <p><strong>Fecha de inscripción:</strong> {fechaVisible(alumno.fechaInscripcion)}</p>
+        {alumno.esMenor && (
+          <>
+            <p><strong>Tutor:</strong> {alumno.tutorNombre}</p>
+            <p><strong>DNI del tutor:</strong> {alumno.tutorDni}</p>
+            <p><strong>Teléfono del tutor:</strong> {alumno.tutorTelefono}</p>
+          </>
+        )}
+        {alumno.observaciones && <p><strong>Observaciones:</strong> {alumno.observaciones}</p>}
+        {!alumno.activo && <p className="suave">Alumno inactivo</p>}
+      </section>
+
+      <section className="tarjeta">
+        <h2>Pagos</h2>
+        <p className="suave">Sin registros</p>
+      </section>
+
+      <section className="tarjeta">
+        <h2>Notas</h2>
+        <p className="suave">Sin registros</p>
+      </section>
+    </>
+  );
+}

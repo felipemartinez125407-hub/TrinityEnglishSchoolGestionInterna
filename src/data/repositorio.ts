@@ -1,0 +1,92 @@
+import { and, eq, getTableColumns, ilike, or } from 'drizzle-orm';
+import type { AlumnoConCurso } from '@/domain/tipos';
+import { validarAlumno, type AlumnoForm } from '@/domain/validaciones';
+import { getDb } from './db';
+import { alumnos, cursos } from './schema';
+
+function errorDeDuplicado(error: unknown): string | null {
+  const mensaje = error instanceof Error ? error.message : String(error);
+  if (mensaje.includes('alumnos_dni_idx') || mensaje.includes('duplicate key')) {
+    return JSON.stringify({ dni: 'Ya existe un alumno con ese DNI.' });
+  }
+  return null;
+}
+
+export async function listarAlumnos(
+  opciones: { busqueda?: string; soloActivos?: boolean } = {},
+): Promise<AlumnoConCurso[]> {
+  const db = getDb();
+  const condiciones = [];
+
+  if (opciones.soloActivos) condiciones.push(eq(alumnos.activo, true));
+  if (opciones.busqueda?.trim()) {
+    const patron = `%${opciones.busqueda.trim()}%`;
+    condiciones.push(or(ilike(alumnos.nombre, patron), ilike(alumnos.apellido, patron))!);
+  }
+
+  const filas = await db
+    .select({ ...getTableColumns(alumnos), cursoNombre: cursos.nombre })
+    .from(alumnos)
+    .leftJoin(cursos, eq(alumnos.cursoId, cursos.id))
+    .where(condiciones.length ? and(...condiciones) : undefined)
+    .orderBy(alumnos.apellido, alumnos.nombre);
+
+  return filas as unknown as AlumnoConCurso[];
+}
+
+export async function obtenerAlumno(id: string): Promise<AlumnoConCurso | null> {
+  const db = getDb();
+  const filas = await db
+    .select({ ...getTableColumns(alumnos), cursoNombre: cursos.nombre })
+    .from(alumnos)
+    .leftJoin(cursos, eq(alumnos.cursoId, cursos.id))
+    .where(eq(alumnos.id, id))
+    .limit(1);
+  return (filas[0] as unknown as AlumnoConCurso | undefined) ?? null;
+}
+
+export async function guardarAlumno(input: AlumnoForm, id?: string): Promise<string> {
+  const errores = validarAlumno(input);
+  if (Object.keys(errores).length > 0) throw new Error(JSON.stringify(errores));
+
+  const valores = {
+    nombre: input.nombre.trim(),
+    apellido: input.apellido.trim(),
+    dni: input.dni.trim(),
+    telefono: input.telefono.trim(),
+    esMenor: input.esMenor,
+    tutorNombre: input.esMenor ? input.tutorNombre.trim() : null,
+    tutorDni: input.esMenor ? input.tutorDni.trim() : null,
+    tutorTelefono: input.esMenor ? input.tutorTelefono.trim() : null,
+    cursoId: input.cursoId || null,
+    anioLectivo: input.anioLectivo,
+    fechaInscripcion: input.fechaInscripcion,
+    observaciones: input.observaciones.trim() || null,
+  };
+
+  const db = getDb();
+  try {
+    if (id) {
+      await db.update(alumnos).set(valores).where(eq(alumnos.id, id));
+      return id;
+    }
+    const [fila] = await db.insert(alumnos).values(valores).returning({ id: alumnos.id });
+    return fila.id;
+  } catch (error) {
+    const mensaje = errorDeDuplicado(error);
+    if (mensaje) throw new Error(mensaje);
+    throw error;
+  }
+}
+
+export async function inactivarAlumno(id: string): Promise<void> {
+  await getDb().update(alumnos).set({ activo: false }).where(eq(alumnos.id, id));
+}
+
+export async function listarCursos(): Promise<Array<{ id: string; nombre: string }>> {
+  return getDb()
+    .select({ id: cursos.id, nombre: cursos.nombre })
+    .from(cursos)
+    .where(eq(cursos.activo, true))
+    .orderBy(cursos.nombre);
+}

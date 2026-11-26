@@ -25,5 +25,19 @@ export interface Alumno {
   id: string;
   nombre: string;
   apellido: string;
+  dni: string;
+  telefono: string;
+  esMenor: boolean;
+  tutorNombre: string | null;
+  tutorDni: string | null;
+  tutorTelefono: string | null;
+  cursoId: string | null;
+  anioLectivo: number;
+  fechaInscripcion: string;
   activo: boolean;
+  observaciones: string | null;
+}
+
+export interface AlumnoConCurso extends Alumno {
+  cursoNombre: string | null;
 }
