@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import type { Alumno, Nota, Pago } from '@/domain/tipos';
+import type { Alumno, AlumnoConCurso, Nota, Pago } from '@/domain/tipos';
 import {
+  alumnosConDeudaCuotas,
   alumnosConNotasBajas,
+  cuotasFaltantes,
   esPagoDuplicado,
   gastosDelMes,
   ingresosDelMes,
+  mesesDeuda,
+  mesesGeneracion,
   montoCuotasPendientes,
   promedio,
   promediosPorAlumno,
@@ -30,10 +34,10 @@ describe('promediosPorAlumno', () => {
 describe('ingresosDelMes', () => {
   it('suma solo pagados por fecha de cobro', () => {
     const pagos: Pago[] = [
-      { alumnoId: 'a1', fecha: '2026-05-02', mesCuota: 5, anioCuota: 2026, conceptoId: 'cuota', monto: 100, estado: 'pagado' },
-      { alumnoId: 'a2', fecha: '2026-05-03', mesCuota: 5, anioCuota: 2026, conceptoId: 'cuota', monto: 50, estado: 'pendiente' },
-      { alumnoId: 'a3', fecha: '2026-06-02', mesCuota: 5, anioCuota: 2026, conceptoId: 'cuota', monto: 200, estado: 'pagado' },
-      { alumnoId: 'a4', fecha: '2026-05-04', mesCuota: 5, anioCuota: 2026, conceptoId: 'cuota', monto: 80, estado: 'anulado' },
+      { alumnoId: 'a1', fecha: '2026-05-02', mesCuota: 5, anioCuota: 2026, conceptoId: 'cuota', monto: 100, estado: 'pagado', esGenerada: false },
+      { alumnoId: 'a2', fecha: '2026-05-03', mesCuota: 5, anioCuota: 2026, conceptoId: 'cuota', monto: 50, estado: 'pendiente', esGenerada: false },
+      { alumnoId: 'a3', fecha: '2026-06-02', mesCuota: 5, anioCuota: 2026, conceptoId: 'cuota', monto: 200, estado: 'pagado', esGenerada: false },
+      { alumnoId: 'a4', fecha: '2026-05-04', mesCuota: 5, anioCuota: 2026, conceptoId: 'cuota', monto: 80, estado: 'anulado', esGenerada: false },
     ];
     expect(ingresosDelMes(pagos, 2026, 5)).toBe(100);
   });
@@ -42,8 +46,8 @@ describe('ingresosDelMes', () => {
 describe('montoCuotasPendientes', () => {
   it('suma pendientes del año', () => {
     const pagos: Pago[] = [
-      { alumnoId: 'a1', fecha: '2026-05-02', mesCuota: 5, anioCuota: 2026, conceptoId: 'cuota', monto: 100, estado: 'pendiente' },
-      { alumnoId: 'a2', fecha: '2025-05-02', mesCuota: 5, anioCuota: 2025, conceptoId: 'cuota', monto: 300, estado: 'pendiente' },
+      { alumnoId: 'a1', fecha: '2026-05-02', mesCuota: 5, anioCuota: 2026, conceptoId: 'cuota', monto: 100, estado: 'pendiente', esGenerada: false },
+      { alumnoId: 'a2', fecha: '2025-05-02', mesCuota: 5, anioCuota: 2025, conceptoId: 'cuota', monto: 300, estado: 'pendiente', esGenerada: false },
     ];
     expect(montoCuotasPendientes(pagos, 2026)).toBe(100);
   });
@@ -94,8 +98,85 @@ describe('alumnosConNotasBajas', () => {
 
 describe('esPagoDuplicado', () => {
   it('detecta mismo alumno, año, mes y concepto', () => {
-    const pagos: Pago[] = [{ alumnoId: 'a1', fecha: '2026-05-02', mesCuota: 5, anioCuota: 2026, conceptoId: 'cuota', monto: 100, estado: 'pagado' }];
+    const pagos: Pago[] = [{ alumnoId: 'a1', fecha: '2026-05-02', mesCuota: 5, anioCuota: 2026, conceptoId: 'cuota', monto: 100, estado: 'pagado', esGenerada: false }];
     expect(esPagoDuplicado(pagos, { alumnoId: 'a1', anioCuota: 2026, mesCuota: 5, conceptoId: 'cuota' })).toBe(true);
     expect(esPagoDuplicado(pagos, { alumnoId: 'a2', anioCuota: 2026, mesCuota: 5, conceptoId: 'cuota' })).toBe(false);
+  });
+
+  it('no bloquea pagar una cuota generada pendiente', () => {
+    const generada: Pago = {
+      alumnoId: 'a1', fecha: '2026-03-01', mesCuota: 3, anioCuota: 2026,
+      conceptoId: 'cuota', monto: 100, estado: 'pendiente', esGenerada: true,
+    };
+    const manual: Pago = { ...generada, esGenerada: false, estado: 'pagado' };
+
+    expect(esPagoDuplicado([generada], { alumnoId: 'a1', anioCuota: 2026, mesCuota: 3, conceptoId: 'cuota' })).toBe(false);
+    expect(esPagoDuplicado([manual], { alumnoId: 'a1', anioCuota: 2026, mesCuota: 3, conceptoId: 'cuota' })).toBe(true);
+  });
+});
+
+describe('mesesGeneracion', () => {
+  it('no genera nada en enero ni febrero', () => {
+    expect(mesesGeneracion(2026, 1)).toEqual([]);
+    expect(mesesGeneracion(2026, 2)).toEqual([]);
+  });
+
+  it('genera desde marzo hasta el mes actual', () => {
+    expect(mesesGeneracion(2026, 5)).toEqual([
+      { anio: 2026, mes: 3 }, { anio: 2026, mes: 4 }, { anio: 2026, mes: 5 },
+    ]);
+  });
+});
+
+describe('mesesDeuda', () => {
+  it('en enero incluye diciembre del año anterior', () => {
+    expect(mesesDeuda(2026, 1)).toEqual([
+      { anio: 2025, mes: 12 }, { anio: 2026, mes: 1 },
+    ]);
+  });
+});
+
+describe('cuotasFaltantes', () => {
+  it('ignora alumnos inactivos, sin curso o sin monto, y respeta las ya generadas', () => {
+    const alumno = (id: string, activo: boolean, cursoId: string | null): Alumno => ({
+      id, nombre: 'Ana', apellido: 'Pérez', dni: id, telefono: '3431234567',
+      esMenor: false, tutorNombre: null, tutorDni: null, tutorTelefono: null,
+      cursoId, anioLectivo: 2026, fechaInscripcion: '2026-03-01', activo, observaciones: null,
+    });
+    const pagos: Pago[] = [{
+      alumnoId: 'a1', fecha: '2026-03-01', mesCuota: 3, anioCuota: 2026,
+      conceptoId: 'cuota', monto: 100, estado: 'pendiente', esGenerada: true,
+    }];
+
+    expect(cuotasFaltantes(
+      [alumno('a1', true, 'c1'), alumno('a2', false, 'c1'), alumno('a3', true, null), alumno('a4', true, 'c2')],
+      pagos,
+      [{ anio: 2026, mes: 3 }, { anio: 2026, mes: 4 }],
+      { c1: 100 },
+    )).toEqual([
+      { alumnoId: 'a1', anioCuota: 2026, mesCuota: 4, monto: 100, fecha: '2026-04-01' },
+    ]);
+  });
+});
+
+describe('alumnosConDeudaCuotas', () => {
+  it('agrupa solo cuotas generadas pendientes del mes anterior y actual', () => {
+    const alumno: AlumnoConCurso = {
+      id: 'a1', nombre: 'Ana', apellido: 'Pérez', dni: '30123456', telefono: '3431234567',
+      esMenor: false, tutorNombre: null, tutorDni: null, tutorTelefono: null,
+      cursoId: 'c1', anioLectivo: 2026, fechaInscripcion: '2026-03-01', activo: true, observaciones: null,
+      cursoNombre: 'Kids 1',
+    };
+    const pagos: Pago[] = [
+      { alumnoId: 'a1', fecha: '2026-10-01', mesCuota: 10, anioCuota: 2026, conceptoId: 'cuota', monto: 100, estado: 'pendiente', esGenerada: true },
+      { alumnoId: 'a1', fecha: '2026-11-01', mesCuota: 11, anioCuota: 2026, conceptoId: 'cuota', monto: 100, estado: 'pagado', esGenerada: true },
+      { alumnoId: 'a1', fecha: '2026-09-01', mesCuota: 9, anioCuota: 2026, conceptoId: 'cuota', monto: 100, estado: 'pendiente', esGenerada: true },
+      { alumnoId: 'a1', fecha: '2026-11-02', mesCuota: 11, anioCuota: 2026, conceptoId: 'manual', monto: 50, estado: 'pendiente', esGenerada: false },
+    ];
+
+    expect(alumnosConDeudaCuotas(pagos, [alumno], 'cuota', 2026, 11)).toEqual([{
+      alumnoId: 'a1', nombreCompleto: 'Ana Pérez', cursoNombre: 'Kids 1',
+      cuotas: [{ anio: 2026, mes: 10, monto: 100 }], total: 100,
+    }]);
   });
 });

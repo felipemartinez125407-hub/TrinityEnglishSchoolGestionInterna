@@ -18,6 +18,7 @@ export interface Pago {
   conceptoId: string;
   monto: number;
   estado: EstadoPago;
+  esGenerada: boolean;
 }
 
 export interface Gasto {

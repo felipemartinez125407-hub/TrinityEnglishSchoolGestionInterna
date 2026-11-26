@@ -1,4 +1,17 @@
-import type { Alumno, Nota, Pago } from './tipos';
+import type { Alumno, AlumnoConCurso, Nota, Pago } from './tipos';
+
+export interface DeudaCuota {
+  alumnoId: string;
+  nombreCompleto: string;
+  cursoNombre: string | null;
+  cuotas: Array<{ anio: number; mes: number; monto: number }>;
+  total: number;
+}
+
+interface MesCuota {
+  anio: number;
+  mes: number;
+}
 
 function redondear(valor: number): number {
   return Math.round(valor * 100) / 100;
@@ -90,10 +103,89 @@ export function esPagoDuplicado(
 ): boolean {
   return pagos.some(
     (pago) =>
+      !pago.esGenerada &&
       pago.estado !== 'anulado' &&
       pago.alumnoId === candidato.alumnoId &&
       pago.anioCuota === candidato.anioCuota &&
       pago.mesCuota === candidato.mesCuota &&
       pago.conceptoId === candidato.conceptoId,
   );
+}
+
+export function mesesGeneracion(anio: number, mes: number): MesCuota[] {
+  if (mes < 3) return [];
+  return Array.from({ length: mes - 2 }, (_, indice) => ({ anio, mes: indice + 3 }));
+}
+
+export function mesesDeuda(anio: number, mes: number): MesCuota[] {
+  if (mes === 1) return [{ anio: anio - 1, mes: 12 }, { anio, mes: 1 }];
+  return [{ anio, mes: mes - 1 }, { anio, mes }];
+}
+
+export function cuotasFaltantes(
+  alumnos: Alumno[],
+  pagosGenerados: Pago[],
+  meses: MesCuota[],
+  montosPorCurso: Record<string, number>,
+): Array<{ alumnoId: string; anioCuota: number; mesCuota: number; monto: number; fecha: string }> {
+  const generadas = new Set(
+    pagosGenerados
+      .filter((pago) => pago.esGenerada)
+      .map((pago) => `${pago.alumnoId}:${pago.anioCuota}:${pago.mesCuota}`),
+  );
+
+  return alumnos.flatMap((alumno) => {
+    if (!alumno.activo || !alumno.cursoId) return [];
+    const monto = montosPorCurso[alumno.cursoId];
+    if (!monto || monto <= 0) return [];
+    return meses.flatMap(({ anio, mes }) => {
+      if (generadas.has(`${alumno.id}:${anio}:${mes}`)) return [];
+      return [{
+        alumnoId: alumno.id,
+        anioCuota: anio,
+        mesCuota: mes,
+        monto,
+        fecha: `${anio}-${String(mes).padStart(2, '0')}-01`,
+      }];
+    });
+  });
+}
+
+export function alumnosConDeudaCuotas(
+  pagos: Pago[],
+  alumnos: AlumnoConCurso[],
+  conceptoCuotaId: string,
+  anio: number,
+  mes: number,
+): DeudaCuota[] {
+  const ventana = new Set(mesesDeuda(anio, mes).map(({ anio: a, mes: m }) => `${a}:${m}`));
+  const porAlumno = new Map<string, DeudaCuota>();
+
+  for (const pago of pagos) {
+    if (!pago.esGenerada || pago.estado !== 'pendiente' || pago.conceptoId !== conceptoCuotaId) continue;
+    if (pago.anioCuota === null || pago.mesCuota === null) continue;
+    if (!ventana.has(`${pago.anioCuota}:${pago.mesCuota}`)) continue;
+
+    let deuda = porAlumno.get(pago.alumnoId);
+    if (!deuda) {
+      const alumno = alumnos.find((item) => item.id === pago.alumnoId);
+      deuda = {
+        alumnoId: pago.alumnoId,
+        nombreCompleto: alumno ? `${alumno.nombre} ${alumno.apellido}` : '',
+        cursoNombre: alumno?.cursoNombre ?? null,
+        cuotas: [],
+        total: 0,
+      };
+      porAlumno.set(pago.alumnoId, deuda);
+    }
+    deuda.cuotas.push({ anio: pago.anioCuota, mes: pago.mesCuota, monto: pago.monto });
+    deuda.total = redondear(deuda.total + pago.monto);
+  }
+
+  return [...porAlumno.values()]
+    .map((deuda) => ({
+      ...deuda,
+      cuotas: deuda.cuotas.sort((a, b) => a.anio - b.anio || a.mes - b.mes),
+    }))
+    .sort((a, b) => a.nombreCompleto.localeCompare(b.nombreCompleto, 'es'));
 }
