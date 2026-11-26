@@ -180,3 +180,20 @@ describe('alumnosConDeudaCuotas', () => {
     }]);
   });
 });
+
+it('cuotasFaltantes no se duplica si se llama dos veces con las cuotas ya insertadas', () => {
+  const alumno: Alumno = {
+    id: 'a1', nombre: 'Ana', apellido: 'Pérez', dni: '30123456', telefono: '3431234567',
+    esMenor: false, tutorNombre: null, tutorDni: null, tutorTelefono: null,
+    cursoId: 'c1', anioLectivo: 2026, fechaInscripcion: '2026-03-01', activo: true, observaciones: null,
+  };
+  const meses = [{ anio: 2026, mes: 3 }];
+  const primeras = cuotasFaltantes([alumno], [], meses, { c1: 100 });
+  const yaGeneradas: Pago[] = primeras.map((cuota) => ({
+    alumnoId: cuota.alumnoId, fecha: cuota.fecha, mesCuota: cuota.mesCuota,
+    anioCuota: cuota.anioCuota, conceptoId: 'cuota', monto: cuota.monto,
+    estado: 'pendiente', esGenerada: true,
+  }));
+
+  expect(cuotasFaltantes([alumno], yaGeneradas, meses, { c1: 100 })).toEqual([]);
+});

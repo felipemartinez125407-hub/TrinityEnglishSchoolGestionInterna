@@ -92,6 +92,7 @@ export async function guardarPagoAction(
   try {
     const alumnoId = input.alumnoId;
     await guardarPago(input);
+    revalidatePath('/');
     revalidatePath('/pagos');
     revalidatePath(`/alumnos/${alumnoId}`);
     return { ok: true, mensaje: 'Pago guardado', errores: {} };

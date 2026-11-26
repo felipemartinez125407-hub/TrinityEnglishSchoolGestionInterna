@@ -1,4 +1,5 @@
 import { and, eq, getTableColumns, ilike, like, or } from 'drizzle-orm';
+import { cuotasFaltantes, mesesGeneracion } from '@/domain/calculos';
 import type { AlumnoConCurso, Gasto, ItemLista, Nota, Pago, TipoLista } from '@/domain/tipos';
 import {
   validarAlumno,
@@ -101,6 +102,59 @@ export async function listarCursos(): Promise<Array<{ id: string; nombre: string
     .orderBy(cursos.nombre);
 }
 
+export async function listarCursosConMonto(): Promise<Array<{ id: string; nombre: string; montoCuota: number | null }>> {
+  return getDb()
+    .select({ id: cursos.id, nombre: cursos.nombre, montoCuota: cursos.montoCuota })
+    .from(cursos)
+    .where(eq(cursos.activo, true))
+    .orderBy(cursos.nombre);
+}
+
+export async function obtenerConceptoIdPorNombre(nombre: string): Promise<string | null> {
+  const filas = await getDb()
+    .select({ id: conceptosPago.id })
+    .from(conceptosPago)
+    .where(eq(conceptosPago.nombre, nombre))
+    .limit(1);
+  return filas[0]?.id ?? null;
+}
+
+export async function asegurarCuotasDelPeriodo(): Promise<void> {
+  const ahora = new Date();
+  const anio = ahora.getFullYear();
+  const mes = ahora.getMonth() + 1;
+  const meses = mesesGeneracion(anio, mes);
+  if (meses.length === 0) return;
+
+  const conceptoCuotaId = await obtenerConceptoIdPorNombre('Cuota');
+  if (!conceptoCuotaId) return;
+
+  const cursosConMonto = await listarCursosConMonto();
+  const montosPorCurso: Record<string, number> = {};
+  for (const curso of cursosConMonto) {
+    if (curso.montoCuota !== null && curso.montoCuota > 0) {
+      montosPorCurso[curso.id] = curso.montoCuota;
+    }
+  }
+  if (Object.keys(montosPorCurso).length === 0) return;
+
+  const alumnos = await listarAlumnos({ soloActivos: true });
+  const generados = (await listarPagos()).filter((pago) => pago.esGenerada);
+  const faltantes = cuotasFaltantes(alumnos, generados, meses, montosPorCurso);
+  if (faltantes.length === 0) return;
+
+  await getDb().insert(pagos).values(faltantes.map((cuota) => ({
+    alumnoId: cuota.alumnoId,
+    fecha: cuota.fecha,
+    mesCuota: cuota.mesCuota,
+    anioCuota: cuota.anioCuota,
+    conceptoId: conceptoCuotaId,
+    monto: cuota.monto,
+    estado: 'pendiente',
+    esGenerada: true,
+  }))).onConflictDoNothing();
+}
+
 export async function listarConceptosPago(): Promise<Array<{ id: string; nombre: string }>> {
   return getDb()
     .select({ id: conceptosPago.id, nombre: conceptosPago.nombre })
@@ -132,19 +186,63 @@ export async function guardarPago(input: PagoForm): Promise<string> {
   const errores = validarPago(input);
   if (Object.keys(errores).length > 0) throw new Error(JSON.stringify(errores));
 
-  const [fila] = await getDb().insert(pagos).values({
+  const db = getDb();
+  const conceptoCuotaId = await obtenerConceptoIdPorNombre('Cuota');
+  const esCuota = conceptoCuotaId !== null && input.conceptoId === conceptoCuotaId;
+  const valores = {
     alumnoId: input.alumnoId,
     fecha: input.fecha,
-    mesCuota: input.esCuota || input.conceptoId === 'cuota' ? input.mesCuota : null,
-    anioCuota: input.esCuota || input.conceptoId === 'cuota' ? input.anioCuota : null,
+    mesCuota: input.esCuota || esCuota ? input.mesCuota : null,
+    anioCuota: input.esCuota || esCuota ? input.anioCuota : null,
     conceptoId: input.conceptoId,
     monto: input.monto,
     estado: input.estado,
-  }).returning({ id: pagos.id });
+  };
+
+  if (esCuota && input.mesCuota !== null && input.anioCuota !== null) {
+    const [generada] = await db
+      .select({ id: pagos.id })
+      .from(pagos)
+      .where(and(
+        eq(pagos.alumnoId, input.alumnoId),
+        eq(pagos.conceptoId, input.conceptoId),
+        eq(pagos.anioCuota, input.anioCuota),
+        eq(pagos.mesCuota, input.mesCuota),
+        eq(pagos.esGenerada, true),
+        eq(pagos.estado, 'pendiente'),
+      ))
+      .limit(1);
+
+    if (generada) {
+      await db.update(pagos).set({
+        fecha: valores.fecha,
+        mesCuota: valores.mesCuota,
+        anioCuota: valores.anioCuota,
+        monto: valores.monto,
+        estado: valores.estado,
+      }).where(eq(pagos.id, generada.id));
+      return generada.id;
+    }
+
+    const [insertada] = await db.insert(pagos).values({ ...valores, esGenerada: true })
+      .onConflictDoNothing()
+      .returning({ id: pagos.id });
+    if (insertada) return insertada.id;
+  }
+
+  const [fila] = await db.insert(pagos).values({ ...valores, esGenerada: false })
+    .returning({ id: pagos.id });
   return fila.id;
 }
 
 export async function anularPago(id: string): Promise<void> {
+  const [fila] = await getDb()
+    .select({ esGenerada: pagos.esGenerada })
+    .from(pagos)
+    .where(eq(pagos.id, id))
+    .limit(1);
+
+  if (fila?.esGenerada) throw new Error('No se puede anular una cuota generada.');
   await getDb().update(pagos).set({ estado: 'anulado' }).where(eq(pagos.id, id));
 }
 

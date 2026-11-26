@@ -32,7 +32,7 @@ export function ListaPagos({ pagos, conceptos, alumnos = [] }: Props) {
             <td>$ {pago.monto.toFixed(2).replace(/\.00$/, '')}</td>
             <td>{pago.estado}</td>
             <td>
-              {pago.estado !== 'anulado' && (
+              {pago.estado !== 'anulado' && !pago.esGenerada && (
                 <BotonAnular
                   id={pago.id ?? ''}
                   texto="Anular pago"
