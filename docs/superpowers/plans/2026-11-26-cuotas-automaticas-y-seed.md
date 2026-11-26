@@ -200,7 +200,7 @@ Expected: `migrations applied successfully!`
 
 - [ ] **Step 4: Verificar que no hay duplicados que bloqueen el índice**
 
-Run: `$env:DATABASE_URL = ((Get-Content -LiteralPath '.env.local' | Where-Object { $_.StartsWith('DATABASE_URL=') }) -replace '^DATABASE_URL=',''); npx tsx -e "import { getDb } from './src/data/db'; import { pagos } from './src/data/schema'; const filas = await getDb().select().from(pagos); console.log(filas.length)"`
+Run: `$env:DATABASE_URL = ((Get-Content -LiteralPath '.env.local' | Where-Object { $_.StartsWith('DATABASE_URL=') }) -replace '^DATABASE_URL=',''); npx tsx -e "import { getDb } from './src/data/db'; import { pagos } from './src/data/schema'; void (async () => { const filas = await getDb().select().from(pagos); console.log(filas.length) })()"`
 Expected: imprime un número; si la migración falla por duplicados, revisar con `SELECT` antes de continuar.
 
 - [ ] **Step 5: Commit**
@@ -436,7 +436,7 @@ git commit -m "feat: listar cuotas pendientes en el dashboard"
 
 - [ ] **Step 1: Verificar conteo inicial**
 
-Run: `$env:DATABASE_URL = ((Get-Content -LiteralPath '.env.local' | Where-Object { $_.StartsWith('DATABASE_URL=') }) -replace '^DATABASE_URL=',''); npx tsx -e "import { getDb } from './src/data/db'; import { alumnos } from './src/data/schema'; console.log((await getDb().select().from(alumnos)).length)"`
+Run: `$env:DATABASE_URL = ((Get-Content -LiteralPath '.env.local' | Where-Object { $_.StartsWith('DATABASE_URL=') }) -replace '^DATABASE_URL=',''); npx tsx -e "import { getDb } from './src/data/db'; import { alumnos } from './src/data/schema'; void (async () => { console.log((await getDb().select().from(alumnos)).length) })()"`
 Expected: imprime el conteo actual.
 
 - [ ] **Step 2: Reescribir `src/data/semillas.ts`**
