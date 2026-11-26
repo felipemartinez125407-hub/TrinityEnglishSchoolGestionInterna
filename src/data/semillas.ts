@@ -37,7 +37,7 @@ async function main() {
   ]).onConflictDoNothing();
 
   await db.insert(configuracion).values([
-    { clave: 'umbralNotasBajas', valor: '6' },
+    { clave: 'umbral_notas_bajas', valor: '6' },
     { clave: 'anioLectivoVigente', valor: String(new Date().getFullYear()) },
   ]).onConflictDoNothing();
 }
