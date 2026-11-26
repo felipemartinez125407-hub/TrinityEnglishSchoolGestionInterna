@@ -21,6 +21,7 @@
 - `drizzle-kit` no carga `.env.local`: inyectar `DATABASE_URL` manualmente en cada comando de base.
 - El seed debe ser repetible con PRNG fijo e IDs estables; dos ejecuciones producen los mismos datos.
 - Toda cuota generada tiene `es_generada = true`; `Anular pago` no se muestra ni se permite para esas filas.
+- Comando exacto para cargar la URL de base en PowerShell: `$env:DATABASE_URL = ((Get-Content -LiteralPath '.env.local' | Where-Object { $_.StartsWith('DATABASE_URL=') }) -replace '^DATABASE_URL=','')`
 
 ## Review Focus
 
@@ -40,9 +41,11 @@
 - `src/app/layout.tsx`: disparo de la generación por request.
 - `src/app/actions.ts`: `montoCuota` en guardado de listas y revalidación.
 - `src/components/ListaEditable.tsx` y `src/components/GestionConfiguracion.tsx`: edición del monto por curso.
+- `src/components/ListaPagos.tsx`: oculta `Anular pago` para cuotas generadas.
 - `src/app/page.tsx`: indicador y tabla de deuda.
 - `src/data/semillas.ts`: seed aleatorio repetible.
 - `tests/domain/calculos.test.ts`: unitarios de dominio.
+- `tests/domain/validaciones.test.ts`: validación del monto de cuota.
 - `tests/e2e/configuracion.spec.ts` y `tests/e2e/cuotas.spec.ts`: cobertura end-to-end.
 
 ---
@@ -152,7 +155,7 @@ describe('esPagoDuplicado', () => {
 - [ ] **Step 2: Correr tests y verificar que fallan**
 
 Run: `npm test`
-Expected: FAIL por funciones no definidas y por `esGenerada` ausente en los fixtures.
+Expected: FAIL por funciones no definidas y por `esGenerada` ausente en los fixtures existentes.
 
 - [ ] **Step 3: Implementar las cuatro funciones y el campo `esGenerada`**
 
@@ -183,23 +186,21 @@ git commit -m "feat: dominio de cuotas automaticas y deuda"
 
 - [ ] **Step 1: Modificar `src/data/schema.ts`**
 
-Importar `sql` desde `drizzle-orm` en `src/data/schema.ts`. Agregar a `cursos`: `montoCuota: numeric('monto_cuota', { precision: 12, scale: 2, mode: 'number' })`.
-Agregar a `pagos`: `esGenerada: boolean('es_generada').default(false).notNull()`.
-Agregar al tercer argumento de `pgTable('pagos', ...)` un `uniqueIndex('pagos_alumno_anio_mes_generada_idx').on(t.alumnoId, t.anioCuota, t.mesCuota).where(sql\`${t.esGenerada}\`)`.
+Importar `sql` desde `drizzle-orm` en `src/data/schema.ts`. Agregar a `cursos`: `montoCuota: numeric('monto_cuota', { precision: 12, scale: 2, mode: 'number' })`. Agregar a `pagos`: `esGenerada: boolean('es_generada').default(false).notNull()`. Agregar al tercer argumento de `pgTable('pagos', ...)` un `uniqueIndex('pagos_alumno_anio_mes_generada_idx').on(t.alumnoId, t.anioCuota, t.mesCuota).where(sql\`${t.esGenerada}\`)`.
 
 - [ ] **Step 2: Generar la migración**
 
-Run: `$env:DATABASE_URL = (Get-Content -LiteralPath '.env.local' | Where-Object { $_ -match '^DATABASE_URL=(.*)$' } | ForEach-Object { $Matches[1] }); npm run db:generate`
+Run: `$env:DATABASE_URL = ((Get-Content -LiteralPath '.env.local' | Where-Object { $_.StartsWith('DATABASE_URL=') }) -replace '^DATABASE_URL=',''); npm run db:generate`
 Expected: se crea `src/data/migrations/0001_*.sql` con `ALTER TABLE ... ADD COLUMN` y `CREATE UNIQUE INDEX ... WHERE es_generada = true`.
 
 - [ ] **Step 3: Aplicar la migración**
 
-Run: `$env:DATABASE_URL = (Get-Content -LiteralPath '.env.local' | Where-Object { $_ -match '^DATABASE_URL=(.*)$' } | ForEach-Object { $Matches[1] }); npm run db:migrate`
+Run: `$env:DATABASE_URL = ((Get-Content -LiteralPath '.env.local' | Where-Object { $_.StartsWith('DATABASE_URL=') }) -replace '^DATABASE_URL=',''); npm run db:migrate`
 Expected: `migrations applied successfully!`
 
 - [ ] **Step 4: Verificar que no hay duplicados que bloqueen el índice**
 
-Run: `$env:DATABASE_URL = (Get-Content -LiteralPath '.env.local' | Where-Object { $_ -match '^DATABASE_URL=(.*) npx tsx -e "import { getDb } from './src/data/db'; import { pagos } from './src/data/schema'; const filas = await getDb().select().from(pagos); console.log(filas.length)"`
+Run: `$env:DATABASE_URL = ((Get-Content -LiteralPath '.env.local' | Where-Object { $_.StartsWith('DATABASE_URL=') }) -replace '^DATABASE_URL=',''); npx tsx -e "import { getDb } from './src/data/db'; import { pagos } from './src/data/schema'; const filas = await getDb().select().from(pagos); console.log(filas.length)"`
 Expected: imprime un número; si la migración falla por duplicados, revisar con `SELECT` antes de continuar.
 
 - [ ] **Step 5: Commit**
@@ -247,12 +248,8 @@ it('cuotasFaltantes no se duplica si se llama dos veces con las cuotas ya insert
     estado: 'pendiente', esGenerada: true,
   }));
 
-  expect(segundas(alumno, yaGeneradas, meses)).toEqual([]);
+  expect(cuotasFaltantes([alumno], yaGeneradas, meses, { c1: 100 })).toEqual([]);
 });
-
-function segundas(alumno: Alumno, pagos: Pago[], meses: Array<{ anio: number; mes: number }>) {
-  return cuotasFaltantes([alumno], pagos, meses, { c1: 100 });
-}
 ```
 
 - [ ] **Step 2: Correr tests y verificar que pasan**
@@ -268,13 +265,13 @@ Expected: PASS. Si falla, `cuotasFaltantes` no está filtrando cuotas existentes
 
 En `guardarPago`, si `input.conceptoId === obtenerConceptoIdPorNombre('Cuota')` y existe una fila `esGenerada = true`, `estado = 'pendiente'`, mismo alumno/año/mes, actualizar `fecha`, `monto` y `estado = input.estado` y devolver su id; si no existe, insertar con `esGenerada: true`. En `anularPago`, lanzar error si la fila tiene `esGenerada = true`.
 
-- [ ] **Step 5: Hacer async el layout y llamar al generador**
+- [ ] **Step 5: Hacer async el layout y ocultar anulación**
 
 En `src/app/layout.tsx`, importar `asegurarCuotasDelPeriodo`, marcar `RootLayout` como `async` y ejecutar `await asegurarCuotasDelPeriodo()` antes del return. En `src/components/ListaPagos.tsx`, mostrar `Anular pago` solo cuando `pago.estado !== 'anulado' && !pago.esGenerada`.
 
 - [ ] **Step 6: Revalidar rutas en `src/app/actions.ts`**
 
-En `guardarPagoAction`, agregar `revalidatePath('/')`. En `anularPagoAction`, dejar que el error del repositorio actúe como guardarraíl del servidor; la UI oculta el botón para cuotas generadas en Task 5, sin cambiar la firma pública.
+En `guardarPagoAction`, agregar `revalidatePath('/')`. En `anularPagoAction`, dejar que el error del repositorio actúe como guardarraíl del servidor; la UI oculta el botón para cuotas generadas, sin cambiar la firma pública.
 
 - [ ] **Step 7: Verificar**
 
@@ -330,10 +327,10 @@ await page.reload();
 await expect(page.getByLabel('Cuota mensual de Kids 1')).toHaveValue('123');
 ```
 
-- [ ] **Step 2: Correr e2e y verificar que falla**
+- [ ] **Step 2: Correr tests y verificar que fallan**
 
-Run: `$env:DATABASE_URL = ...; npm run test:e2e -- tests/e2e/configuracion.spec.ts`
-Expected: FAIL porque el campo no existe.
+Run: `npm test && $env:DATABASE_URL = ((Get-Content -LiteralPath '.env.local' | Where-Object { $_.StartsWith('DATABASE_URL=') }) -replace '^DATABASE_URL=',''); npm run test:e2e -- tests/e2e/configuracion.spec.ts`
+Expected: FAIL por función/campo inexistente.
 
 - [ ] **Step 3: Implementar tipo, repositorio, validación y acción**
 
@@ -345,7 +342,7 @@ En `ListaEditable`, agregar prop `conMontoCuota = false`; cuando sea true, mostr
 
 - [ ] **Step 5: Correr e2e y unitarios**
 
-Run: `$env:DATABASE_URL = ...; npm test && npm run test:e2e -- tests/e2e/configuracion.spec.ts`
+Run: `npm test && $env:DATABASE_URL = ((Get-Content -LiteralPath '.env.local' | Where-Object { $_.StartsWith('DATABASE_URL=') }) -replace '^DATABASE_URL=',''); npm run test:e2e -- tests/e2e/configuracion.spec.ts`
 Expected: PASS.
 
 - [ ] **Step 6: Commit**
@@ -408,16 +405,16 @@ test('muestra la deuda de cuotas y la quita al pagar', async ({ page }) => {
 
 - [ ] **Step 2: Correr e2e y verificar que falla**
 
-Run: `$env:DATABASE_URL = ...; npm run test:e2e -- tests/e2e/cuotas.spec.ts`
+Run: `$env:DATABASE_URL = ((Get-Content -LiteralPath '.env.local' | Where-Object { $_.StartsWith('DATABASE_URL=') }) -replace '^DATABASE_URL=',''); npm run test:e2e -- tests/e2e/cuotas.spec.ts`
 Expected: FAIL por falta de sección `Cuotas pendientes`.
 
 - [ ] **Step 3: Implementar dashboard**
 
-En `src/app/page.tsx`, obtener `conceptoCuotaId`, pasar `alumnos`, `pagos`, año y mes a `alumnosConDeudaCuotas`. El indicador usa la suma de `total` de ese resultado. Agregar sección después de `Ingresos vs gastos` con tabla `Alumno | Curso | Meses | Total` y estado vacío `Ningún alumno debe cuotas de este período.`
+En `src/app/page.tsx`, obtener `conceptoCuotaId`, pasar `alumnos`, `pagos`, año y mes a `alumnosConDeudaCuotas`. Reemplazar el cálculo de `pendientes` por la suma de `total` de ese resultado. Agregar sección después de `Ingresos vs gastos` con el título `Cuotas pendientes`, tabla con columnas `Alumno | Curso | Meses | Total`, enlace a la ficha del alumno y estado vacío `Ningún alumno debe cuotas de este período.`
 
 - [ ] **Step 4: Correr e2e completo**
 
-Run: `$env:DATABASE_URL = ...; npm run test:e2e`
+Run: `$env:DATABASE_URL = ((Get-Content -LiteralPath '.env.local' | Where-Object { $_.StartsWith('DATABASE_URL=') }) -replace '^DATABASE_URL=',''); npm run test:e2e`
 Expected: PASS con los 7 tests anteriores más el nuevo.
 
 - [ ] **Step 5: Commit**
@@ -439,16 +436,16 @@ git commit -m "feat: listar cuotas pendientes en el dashboard"
 
 - [ ] **Step 1: Verificar conteo inicial**
 
-Run: `$env:DATABASE_URL = ...; npx tsx -e "import { getDb } from './src/data/db'; import { alumnos } from './src/data/schema'; console.log((await getDb().select().from(alumnos)).length)"`
+Run: `$env:DATABASE_URL = ((Get-Content -LiteralPath '.env.local' | Where-Object { $_.StartsWith('DATABASE_URL=') }) -replace '^DATABASE_URL=',''); npx tsx -e "import { getDb } from './src/data/db'; import { alumnos } from './src/data/schema'; console.log((await getDb().select().from(alumnos)).length)"`
 Expected: imprime el conteo actual.
 
 - [ ] **Step 2: Reescribir `src/data/semillas.ts`**
 
-Usar `createHash` de `node:crypto` para derivar UUIDs estables desde claves como `curso:Kids 1`, `alumno:0`, `cuota:0:3`. Implementar PRNG `mulberry32` con semilla fija. Conceptos de pago: `Cuota`, `Inscripción`, `Examen`, `Materiales`, `Otro`. Categorías de gasto: `Alquiler`, `Sueldos`, `Insumos`, `Servicios`, `Varios`; renombrar valores heredados `Materiales`→`Insumos` y `Otros`→`Varios` solo si el destino no existe. Insertar catálogos con IDs estables y `onConflictDoNothing`. Insertar alumnos con nombres y DNIs únicos, cuotas generadas entre marzo y el mes actual con estados mezclados, pagos de inscripción manuales, gastos y notas, todo con IDs estables y `onConflictDoNothing`.
+Usar `createHash` de `node:crypto` para derivar UUIDs estables desde claves como `curso:Kids 1`, `alumno:0`, `cuota:0:3`. Implementar PRNG `mulberry32` con semilla fija. Conceptos de pago: `Cuota`, `Inscripción`, `Examen`, `Materiales`, `Otro`. Categorías de gasto: `Alquiler`, `Sueldos`, `Insumos`, `Servicios`, `Varios`; renombrar valores heredados `Materiales`→`Insumos` y `Otros`→`Varios` solo si el destino no existe. Insertar catálogos con IDs estables y `onConflictDoNothing`. Insertar alumnos con nombres y DNIs únicos, cursos variados con montos de ejemplo, cuotas generadas de marzo al mes actual con estados mezclados, pagos de inscripción manuales, gastos y notas, todo con IDs estables y `onConflictDoNothing`.
 
 - [ ] **Step 3: Ejecutar seed dos veces**
 
-Run: `$env:DATABASE_URL = ...; npm run db:seed && npm run db:seed`
+Run: `$env:DATABASE_URL = ((Get-Content -LiteralPath '.env.local' | Where-Object { $_.StartsWith('DATABASE_URL=') }) -replace '^DATABASE_URL=',''); npm run db:seed && npm run db:seed`
 Expected: `Semillas cargadas` dos veces, sin errores de duplicado.
 
 - [ ] **Step 4: Verificar que no cambió el conteo**
@@ -469,11 +466,11 @@ git commit -m "feat: seed aleatorio repetible y sin duplicados"
 
 **Interfaces:**
 - Consumes: todas las tareas anteriores.
-- Produces: rama `main` lista y deployment automático.
+- Produces: rama lista y deployment automático.
 
 - [ ] **Step 1: Correr verificaciones completas**
 
-Run: `$env:DATABASE_URL = ...; npm test && npm run build && npm run test:e2e`
+Run: `$env:DATABASE_URL = ((Get-Content -LiteralPath '.env.local' | Where-Object { $_.StartsWith('DATABASE_URL=') }) -replace '^DATABASE_URL=',''); npm test && npm run build && npm run test:e2e`
 Expected: PASS, con 8 e2e tests.
 
 - [ ] **Step 2: Revisar estado**
@@ -483,869 +480,10 @@ Expected: working tree limpio y los 6 commits nuevos.
 
 - [ ] **Step 3: Pushear**
 
-Run: `git push origin main`
-Expected: Vercel dispara deployment de producción.
+Run: `git push origin cuotas-automaticas`
+Expected: rama publicada; no se hizo merge a `main` ni deploy automático a producción.
 
-- [ ] **Step 4: Confirmar deployment**
+- [ ] **Step 4: Confirmar rama publicada**
 
-Run: `npx --yes vercel@latest inspect <la-url-que-imprimio-step-3> --scope felipe-projects5`
-Expected: `status: Ready`.
- } | ForEach-Object { $Matches[1] }); npx tsx -e "import { getDb } from './src/data/db'; import { pagos } from './src/data/schema'; const filas = await getDb().select().from(pagos); console.log(filas.length)"`
-Expected: imprime un número; si la migración falla por duplicados, revisar con `SELECT` antes de continuar.
-
-- [ ] **Step 5: Commit**
-
-```bash
-git add src/data/schema.ts src/data/migrations
-git commit -m "feat: esquema de cuotas generadas y monto por curso"
-```
-
-### Task 3: Generación idempotente y pago de cuotas
-
-**Files:**
-- Modify: `src/data/repositorio.ts`
-- Modify: `src/app/layout.tsx`
-- Modify: `src/app/actions.ts`
-- Modify: `src/components/ListaPagos.tsx`
-- Test: `tests/domain/calculos.test.ts` ya cubre la lógica pura; verificación integrada en Task 5.
-
-**Interfaces:**
-- Consumes: `mesesGeneracion`, `cuotasFaltantes`, `obtenerConfiguracion`.
-- Produces:
-  - `obtenerConceptoIdPorNombre(nombre: string): Promise<string | null>`
-  - `listarCursosConMonto(): Promise<Array<{ id: string; nombre: string; montoCuota: number | null }>>`
-  - `asegurarCuotasDelPeriodo(): Promise<void>`
-  - `guardarPago(input: PagoForm): Promise<string>` actualizado
-  - `anularPago(id: string): Promise<void>` actualizado
-  - `listarPagos(...)` devuelve `Pago[]` con `esGenerada`.
-
-- [ ] **Step 1: Escribir test de integración fallante**
-
-Agregar a `tests/domain/calculos.test.ts`:
-
-```ts
-it('cuotasFaltantes no se duplica si se llama dos veces con las cuotas ya insertadas', () => {
-  const alumno: Alumno = {
-    id: 'a1', nombre: 'Ana', apellido: 'Pérez', dni: '30123456', telefono: '3431234567',
-    esMenor: false, tutorNombre: null, tutorDni: null, tutorTelefono: null,
-    cursoId: 'c1', anioLectivo: 2026, fechaInscripcion: '2026-03-01', activo: true, observaciones: null,
-  };
-  const meses = [{ anio: 2026, mes: 3 }];
-  const primeras = cuotasFaltantes([alumno], [], meses, { c1: 100 });
-  const yaGeneradas: Pago[] = primeras.map((cuota) => ({
-    alumnoId: cuota.alumnoId, fecha: cuota.fecha, mesCuota: cuota.mesCuota,
-    anioCuota: cuota.anioCuota, conceptoId: 'cuota', monto: cuota.monto,
-    estado: 'pendiente', esGenerada: true,
-  }));
-
-  expect(segundas(alumno, yaGeneradas, meses)).toEqual([]);
-});
-
-function segundas(alumno: Alumno, pagos: Pago[], meses: Array<{ anio: number; mes: number }>) {
-  return cuotasFaltantes([alumno], pagos, meses, { c1: 100 });
-}
-```
-
-- [ ] **Step 2: Correr tests y verificar que pasan**
-
-Run: `npm test`
-Expected: PASS. Si falla, `cuotasFaltantes` no está filtrando cuotas existentes.
-
-- [ ] **Step 3: Implementar `obtenerConceptoIdPorNombre`, `listarCursosConMonto` y `asegurarCuotasDelPeriodo` en `src/data/repositorio.ts`**
-
-`listarCursosConMonto()` selecciona `id`, `nombre` y `montoCuota` de cursos activos. `asegurarCuotasDelPeriodo()` obtiene año/mes actual, llama a `mesesGeneracion`, lee el concepto con `obtenerConceptoIdPorNombre('Cuota')`, arma `montosPorCurso` desde `listarCursosConMonto()` con los cursos cuyo `montoCuota` sea mayor que cero, y lee `listarAlumnos({ soloActivos: true })` y `listarPagos()` filtrando `esGenerada = true`. Calcula `cuotasFaltantes` e inserta con `esGenerada: true`, `estado: 'pendiente'` y `onConflictDoNothing()`. Si el concepto `Cuota` no existe, termina sin insertar.
-
-- [ ] **Step 4: Actualizar `guardarPago` y `anularPago`**
-
-En `guardarPago`, si `input.conceptoId === obtenerConceptoIdPorNombre('Cuota')` y existe una fila `esGenerada = true`, `estado = 'pendiente'`, mismo alumno/año/mes, actualizar `fecha`, `monto` y `estado = input.estado` y devolver su id; si no existe, insertar con `esGenerada: true`. En `anularPago`, lanzar error si la fila tiene `esGenerada = true`.
-
-- [ ] **Step 5: Hacer async el layout y llamar al generador**
-
-En `src/app/layout.tsx`, importar `asegurarCuotasDelPeriodo`, marcar `RootLayout` como `async` y ejecutar `await asegurarCuotasDelPeriodo()` antes del return. En `src/components/ListaPagos.tsx`, mostrar `Anular pago` solo cuando `pago.estado !== 'anulado' && !pago.esGenerada`.
-
-- [ ] **Step 6: Revalidar rutas en `src/app/actions.ts`**
-
-En `guardarPagoAction`, agregar `revalidatePath('/')`. En `anularPagoAction`, dejar que el error del repositorio actúe como guardarraíl del servidor; la UI oculta el botón para cuotas generadas en Task 5, sin cambiar la firma pública.
-
-- [ ] **Step 7: Verificar**
-
-Run: `npm test && npm run build`
-Expected: PASS.
-
-- [ ] **Step 8: Commit**
-
-```bash
-git add src/data/repositorio.ts src/app/layout.tsx src/app/actions.ts src/components/ListaPagos.tsx tests/domain/calculos.test.ts
-git commit -m "feat: generar cuotas automaticamente y pagar cuotas existentes"
-```
-
-### Task 4: Monto de cuota por curso en Configuración
-
-**Files:**
-- Modify: `src/domain/tipos.ts`
-- Modify: `src/data/repositorio.ts`
-- Modify: `src/data/validaciones.ts`
-- Modify: `src/app/actions.ts`
-- Modify: `src/components/ListaEditable.tsx`
-- Modify: `src/components/GestionConfiguracion.tsx`
-- Test: `tests/e2e/configuracion.spec.ts`
-- Test: `tests/domain/validaciones.test.ts`
-
-**Interfaces:**
-- Consumes: `TipoLista`, `guardarItemListaAction`.
-- Produces: `ItemLista.montoCuota?: number | null`; `validarMontoCuota(valor: string | number | null | undefined): Record<string, string>`; `guardarItemLista(tipo, nombre, categoria?, id?, montoCuota?)`; `ListaEditable` acepta `conMontoCuota?: boolean`.
-
-- [ ] **Step 1: Escribir tests fallantes**
-
-Agregar a `tests/domain/validaciones.test.ts`:
-
-```ts
-import { validarMontoCuota } from '@/domain/validaciones';
-
-it('valida el monto de cuota por curso', () => {
-  expect(validarMontoCuota('')).toEqual({});
-  expect(validarMontoCuota('123.50')).toEqual({});
-  expect(validarMontoCuota('0')).toEqual({});
-  expect(validarMontoCuota('-1')).toEqual({ montoCuota: 'Ingresá un monto válido.' });
-  expect(validarMontoCuota('abc')).toEqual({ montoCuota: 'Ingresá un monto válido.' });
-});
-```
-
-Agregar al final de `tests/e2e/configuracion.spec.ts`:
-
-```ts
-await page.getByLabel('Cuota mensual de Kids 1').fill('123');
-await page.getByRole('button', { name: 'Guardar Kids 1' }).click();
-await expect(cursos.getByText('Guardado')).toBeVisible();
-await page.reload();
-await expect(page.getByLabel('Cuota mensual de Kids 1')).toHaveValue('123');
-```
-
-- [ ] **Step 2: Correr e2e y verificar que falla**
-
-Run: `$env:DATABASE_URL = (Get-Content -LiteralPath '.env.local' | Where-Object { $_ -match '^DATABASE_URL=(.*) npm run test:e2e -- tests/e2e/configuracion.spec.ts`
-Expected: FAIL porque el campo no existe.
-
-- [ ] **Step 3: Implementar tipo, repositorio, validación y acción**
-
-Agregar `montoCuota?: number | null` a `ItemLista`. Implementar `validarMontoCuota` en `src/domain/validaciones.ts`: devolver `{}` para `''`, `null`, `undefined` o número finito >= 0; si no, devolver `{ montoCuota: 'Ingresá un monto válido.' }`. En `listarItemsLista('cursos')`, devolver `montoCuota`. En `guardarItemLista`, aceptar quinto parámetro `montoCuota: string | number | null | undefined`, combinar sus errores con los de `validarItemLista`, lanzar `JSON.stringify(errores)` si los hay, persistir `montoCuota === '' || montoCuota == null ? null : Number(montoCuota)` solo para `cursos`, y dejar los demás tipos sin cambios. En `guardarItemListaAction`, leer `String(formData.get('montoCuota') ?? '')` y pasarlo como quinto parámetro sin convertirlo.
-
-- [ ] **Step 4: Implementar UI**
-
-En `ListaEditable`, agregar prop `conMontoCuota = false`; cuando sea true, mostrar columna `Cuota mensual`, input con `id`/`label` `Cuota mensual de ${item.nombre}` y botón `Guardar ${item.nombre}` por fila, usando la misma acción con `id` y `montoCuota`. En `GestionConfiguracion`, pasar `conMontoCuota` solo a la lista `cursos`.
-
-- [ ] **Step 5: Correr e2e y unitarios**
-
-Run: `$env:DATABASE_URL = ...; npm test && npm run test:e2e -- tests/e2e/configuracion.spec.ts`
-Expected: PASS.
-
-- [ ] **Step 6: Commit**
-
-```bash
-git add src/domain/tipos.ts src/data/repositorio.ts src/data/validaciones.ts src/app/actions.ts src/components/ListaEditable.tsx src/components/GestionConfiguracion.tsx tests/e2e/configuracion.spec.ts tests/domain/validaciones.test.ts
-git commit -m "feat: editar monto de cuota por curso"
-```
-
-### Task 5: Indicador y tabla de deuda en el dashboard
-
-**Files:**
-- Modify: `src/app/page.tsx`
-- Create: `tests/e2e/cuotas.spec.ts`
-
-**Interfaces:**
-- Consumes: `alumnosConDeudaCuotas`, `obtenerConceptoIdPorNombre`, `listarAlumnos`, `listarPagos`.
-- Produces: sección `Cuotas pendientes` en `/`, con tabla y estado vacío.
-
-- [ ] **Step 1: Crear e2e fallante**
-
-```ts
-import { expect, test } from '@playwright/test';
-
-test('muestra la deuda de cuotas y la quita al pagar', async ({ page }) => {
-  const dni = String(Date.now() + Math.floor(Math.random() * 1000)).slice(-8);
-  const nombre = `Deuda${Date.now()}`;
-
-  await page.goto('/configuracion');
-  await page.getByLabel('Cuota mensual de Kids 1').fill('100');
-  await page.getByRole('button', { name: 'Guardar Kids 1' }).click();
-
-  await page.goto('/alumnos/nuevo');
-  await page.getByLabel('Nombre').fill(nombre);
-  await page.getByLabel('Apellido').fill('Alumno');
-  await page.getByLabel('DNI').fill(dni);
-  await page.getByLabel('Teléfono').fill('3431234567');
-  await page.getByLabel('Curso').selectOption({ label: 'Kids 1' });
-  await page.getByRole('button', { name: 'Guardar alumno' }).click();
-  await expect(page.getByText('Alumno guardado')).toBeVisible();
-
-  await page.goto('/');
-  const deuda = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Cuotas pendientes' }) });
-  await expect(deuda.getByRole('link', { name: new RegExp(nombre) })).toBeVisible();
-
-  await page.goto('/pagos');
-  await page.getByRole('button', { name: 'Registrar pago' }).click();
-  await page.getByLabel('Alumno').selectOption({ label: `${nombre} Alumno` });
-  await page.getByLabel('Concepto').selectOption({ label: 'Cuota' });
-  await page.getByLabel('Mes de la cuota').selectOption(String(new Date().getMonth() + 1));
-  await page.getByLabel('Año de la cuota').fill(String(new Date().getFullYear()));
-  await page.getByLabel('Monto').fill('100');
-  await page.getByRole('button', { name: 'Guardar pago' }).click();
-  await expect(page.getByText('Pago guardado')).toBeVisible();
-
-  await page.goto('/');
-  await expect(deuda.getByRole('link', { name: new RegExp(nombre) })).toHaveCount(0);
-});
-```
-
-- [ ] **Step 2: Correr e2e y verificar que falla**
-
-Run: `$env:DATABASE_URL = ...; npm run test:e2e -- tests/e2e/cuotas.spec.ts`
-Expected: FAIL por falta de sección `Cuotas pendientes`.
-
-- [ ] **Step 3: Implementar dashboard**
-
-En `src/app/page.tsx`, obtener `conceptoCuotaId`, pasar `alumnos`, `pagos`, año y mes a `alumnosConDeudaCuotas`. El indicador usa la suma de `total` de ese resultado. Agregar sección después de `Ingresos vs gastos` con tabla `Alumno | Curso | Meses | Total` y estado vacío `Ningún alumno debe cuotas de este período.`
-
-- [ ] **Step 4: Correr e2e completo**
-
-Run: `$env:DATABASE_URL = ...; npm run test:e2e`
-Expected: PASS con los 7 tests anteriores más el nuevo.
-
-- [ ] **Step 5: Commit**
-
-```bash
-git add src/app/page.tsx tests/e2e/cuotas.spec.ts
-git commit -m "feat: listar cuotas pendientes en el dashboard"
-```
-
-### Task 6: Seed aleatorio repetible
-
-**Files:**
-- Modify: `src/data/semillas.ts`
-- Test: doble ejecución del seed
-
-**Interfaces:**
-- Consumes: `pagos`, `cursos`, `alumnos`, `conceptosPago`, `categoriasGasto`, `gastos`, `notas`, `configuracion`.
-- Produces: seed idempotente con datos de ejemplo estables.
-
-- [ ] **Step 1: Verificar conteo inicial**
-
-Run: `$env:DATABASE_URL = ...; npx tsx -e "import { getDb } from './src/data/db'; import { alumnos } from './src/data/schema'; console.log((await getDb().select().from(alumnos)).length)"`
-Expected: imprime el conteo actual.
-
-- [ ] **Step 2: Reescribir `src/data/semillas.ts`**
-
-Usar `createHash` de `node:crypto` para derivar UUIDs estables desde claves como `curso:Kids 1`, `alumno:0`, `cuota:0:3`. Implementar PRNG `mulberry32` con semilla fija. Conceptos de pago: `Cuota`, `Inscripción`, `Examen`, `Materiales`, `Otro`. Categorías de gasto: `Alquiler`, `Sueldos`, `Insumos`, `Servicios`, `Varios`; renombrar valores heredados `Materiales`→`Insumos` y `Otros`→`Varios` solo si el destino no existe. Insertar catálogos con IDs estables y `onConflictDoNothing`. Insertar alumnos con nombres y DNIs únicos, cuotas generadas entre marzo y el mes actual con estados mezclados, pagos de inscripción manuales, gastos y notas, todo con IDs estables y `onConflictDoNothing`.
-
-- [ ] **Step 3: Ejecutar seed dos veces**
-
-Run: `$env:DATABASE_URL = ...; npm run db:seed && npm run db:seed`
-Expected: `Semillas cargadas` dos veces, sin errores de duplicado.
-
-- [ ] **Step 4: Verificar que no cambió el conteo**
-
-Repetir Step 1. Expected: mismo número que antes de los dos seed.
-
-- [ ] **Step 5: Commit**
-
-```bash
-git add src/data/semillas.ts
-git commit -m "feat: seed aleatorio repetible y sin duplicados"
-```
-
-### Task 7: Verificación final y deploy
-
-**Files:**
-- Ninguno.
-
-**Interfaces:**
-- Consumes: todas las tareas anteriores.
-- Produces: rama `main` lista y deployment automático.
-
-- [ ] **Step 1: Correr verificaciones completas**
-
-Run: `$env:DATABASE_URL = ...; npm test && npm run build && npm run test:e2e`
-Expected: PASS, con 8 e2e tests.
-
-- [ ] **Step 2: Revisar estado**
-
-Run: `git status --short && git log --oneline -10`
-Expected: working tree limpio y los 6 commits nuevos.
-
-- [ ] **Step 3: Pushear**
-
-Run: `git push origin main`
-Expected: Vercel dispara deployment de producción.
-
-- [ ] **Step 4: Confirmar deployment**
-
-Run: `npx --yes vercel@latest inspect <la-url-que-imprimio-step-3> --scope felipe-projects5`
-Expected: `status: Ready`.
- } | ForEach-Object { $Matches[1] }); npm run test:e2e -- tests/e2e/configuracion.spec.ts`
-Expected: FAIL porque el campo no existe.
-
-- [ ] **Step 3: Implementar tipo, repositorio, validación y acción**
-
-Agregar `montoCuota?: number | null` a `ItemLista`. Implementar `validarMontoCuota` en `src/domain/validaciones.ts`: devolver `{}` para `''`, `null`, `undefined` o número finito >= 0; si no, devolver `{ montoCuota: 'Ingresá un monto válido.' }`. En `listarItemsLista('cursos')`, devolver `montoCuota`. En `guardarItemLista`, aceptar quinto parámetro `montoCuota: string | number | null | undefined`, combinar sus errores con los de `validarItemLista`, lanzar `JSON.stringify(errores)` si los hay, persistir `montoCuota === '' || montoCuota == null ? null : Number(montoCuota)` solo para `cursos`, y dejar los demás tipos sin cambios. En `guardarItemListaAction`, leer `String(formData.get('montoCuota') ?? '')` y pasarlo como quinto parámetro sin convertirlo.
-
-- [ ] **Step 4: Implementar UI**
-
-En `ListaEditable`, agregar prop `conMontoCuota = false`; cuando sea true, mostrar columna `Cuota mensual`, input con `id`/`label` `Cuota mensual de ${item.nombre}` y botón `Guardar ${item.nombre}` por fila, usando la misma acción con `id` y `montoCuota`. En `GestionConfiguracion`, pasar `conMontoCuota` solo a la lista `cursos`.
-
-- [ ] **Step 5: Correr e2e y unitarios**
-
-Run: `$env:DATABASE_URL = (Get-Content -LiteralPath '.env.local' | Where-Object { $_ -match '^DATABASE_URL=(.*) npm test && npm run test:e2e -- tests/e2e/configuracion.spec.ts`
-Expected: PASS.
-
-- [ ] **Step 6: Commit**
-
-```bash
-git add src/domain/tipos.ts src/data/repositorio.ts src/data/validaciones.ts src/app/actions.ts src/components/ListaEditable.tsx src/components/GestionConfiguracion.tsx tests/e2e/configuracion.spec.ts tests/domain/validaciones.test.ts
-git commit -m "feat: editar monto de cuota por curso"
-```
-
-### Task 5: Indicador y tabla de deuda en el dashboard
-
-**Files:**
-- Modify: `src/app/page.tsx`
-- Create: `tests/e2e/cuotas.spec.ts`
-
-**Interfaces:**
-- Consumes: `alumnosConDeudaCuotas`, `obtenerConceptoIdPorNombre`, `listarAlumnos`, `listarPagos`.
-- Produces: sección `Cuotas pendientes` en `/`, con tabla y estado vacío.
-
-- [ ] **Step 1: Crear e2e fallante**
-
-```ts
-import { expect, test } from '@playwright/test';
-
-test('muestra la deuda de cuotas y la quita al pagar', async ({ page }) => {
-  const dni = String(Date.now() + Math.floor(Math.random() * 1000)).slice(-8);
-  const nombre = `Deuda${Date.now()}`;
-
-  await page.goto('/configuracion');
-  await page.getByLabel('Cuota mensual de Kids 1').fill('100');
-  await page.getByRole('button', { name: 'Guardar Kids 1' }).click();
-
-  await page.goto('/alumnos/nuevo');
-  await page.getByLabel('Nombre').fill(nombre);
-  await page.getByLabel('Apellido').fill('Alumno');
-  await page.getByLabel('DNI').fill(dni);
-  await page.getByLabel('Teléfono').fill('3431234567');
-  await page.getByLabel('Curso').selectOption({ label: 'Kids 1' });
-  await page.getByRole('button', { name: 'Guardar alumno' }).click();
-  await expect(page.getByText('Alumno guardado')).toBeVisible();
-
-  await page.goto('/');
-  const deuda = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Cuotas pendientes' }) });
-  await expect(deuda.getByRole('link', { name: new RegExp(nombre) })).toBeVisible();
-
-  await page.goto('/pagos');
-  await page.getByRole('button', { name: 'Registrar pago' }).click();
-  await page.getByLabel('Alumno').selectOption({ label: `${nombre} Alumno` });
-  await page.getByLabel('Concepto').selectOption({ label: 'Cuota' });
-  await page.getByLabel('Mes de la cuota').selectOption(String(new Date().getMonth() + 1));
-  await page.getByLabel('Año de la cuota').fill(String(new Date().getFullYear()));
-  await page.getByLabel('Monto').fill('100');
-  await page.getByRole('button', { name: 'Guardar pago' }).click();
-  await expect(page.getByText('Pago guardado')).toBeVisible();
-
-  await page.goto('/');
-  await expect(deuda.getByRole('link', { name: new RegExp(nombre) })).toHaveCount(0);
-});
-```
-
-- [ ] **Step 2: Correr e2e y verificar que falla**
-
-Run: `$env:DATABASE_URL = ...; npm run test:e2e -- tests/e2e/cuotas.spec.ts`
-Expected: FAIL por falta de sección `Cuotas pendientes`.
-
-- [ ] **Step 3: Implementar dashboard**
-
-En `src/app/page.tsx`, obtener `conceptoCuotaId`, pasar `alumnos`, `pagos`, año y mes a `alumnosConDeudaCuotas`. El indicador usa la suma de `total` de ese resultado. Agregar sección después de `Ingresos vs gastos` con tabla `Alumno | Curso | Meses | Total` y estado vacío `Ningún alumno debe cuotas de este período.`
-
-- [ ] **Step 4: Correr e2e completo**
-
-Run: `$env:DATABASE_URL = ...; npm run test:e2e`
-Expected: PASS con los 7 tests anteriores más el nuevo.
-
-- [ ] **Step 5: Commit**
-
-```bash
-git add src/app/page.tsx tests/e2e/cuotas.spec.ts
-git commit -m "feat: listar cuotas pendientes en el dashboard"
-```
-
-### Task 6: Seed aleatorio repetible
-
-**Files:**
-- Modify: `src/data/semillas.ts`
-- Test: doble ejecución del seed
-
-**Interfaces:**
-- Consumes: `pagos`, `cursos`, `alumnos`, `conceptosPago`, `categoriasGasto`, `gastos`, `notas`, `configuracion`.
-- Produces: seed idempotente con datos de ejemplo estables.
-
-- [ ] **Step 1: Verificar conteo inicial**
-
-Run: `$env:DATABASE_URL = ...; npx tsx -e "import { getDb } from './src/data/db'; import { alumnos } from './src/data/schema'; console.log((await getDb().select().from(alumnos)).length)"`
-Expected: imprime el conteo actual.
-
-- [ ] **Step 2: Reescribir `src/data/semillas.ts`**
-
-Usar `createHash` de `node:crypto` para derivar UUIDs estables desde claves como `curso:Kids 1`, `alumno:0`, `cuota:0:3`. Implementar PRNG `mulberry32` con semilla fija. Conceptos de pago: `Cuota`, `Inscripción`, `Examen`, `Materiales`, `Otro`. Categorías de gasto: `Alquiler`, `Sueldos`, `Insumos`, `Servicios`, `Varios`; renombrar valores heredados `Materiales`→`Insumos` y `Otros`→`Varios` solo si el destino no existe. Insertar catálogos con IDs estables y `onConflictDoNothing`. Insertar alumnos con nombres y DNIs únicos, cuotas generadas entre marzo y el mes actual con estados mezclados, pagos de inscripción manuales, gastos y notas, todo con IDs estables y `onConflictDoNothing`.
-
-- [ ] **Step 3: Ejecutar seed dos veces**
-
-Run: `$env:DATABASE_URL = ...; npm run db:seed && npm run db:seed`
-Expected: `Semillas cargadas` dos veces, sin errores de duplicado.
-
-- [ ] **Step 4: Verificar que no cambió el conteo**
-
-Repetir Step 1. Expected: mismo número que antes de los dos seed.
-
-- [ ] **Step 5: Commit**
-
-```bash
-git add src/data/semillas.ts
-git commit -m "feat: seed aleatorio repetible y sin duplicados"
-```
-
-### Task 7: Verificación final y deploy
-
-**Files:**
-- Ninguno.
-
-**Interfaces:**
-- Consumes: todas las tareas anteriores.
-- Produces: rama `main` lista y deployment automático.
-
-- [ ] **Step 1: Correr verificaciones completas**
-
-Run: `$env:DATABASE_URL = ...; npm test && npm run build && npm run test:e2e`
-Expected: PASS, con 8 e2e tests.
-
-- [ ] **Step 2: Revisar estado**
-
-Run: `git status --short && git log --oneline -10`
-Expected: working tree limpio y los 6 commits nuevos.
-
-- [ ] **Step 3: Pushear**
-
-Run: `git push origin main`
-Expected: Vercel dispara deployment de producción.
-
-- [ ] **Step 4: Confirmar deployment**
-
-Run: `npx --yes vercel@latest inspect <la-url-que-imprimio-step-3> --scope felipe-projects5`
-Expected: `status: Ready`.
- } | ForEach-Object { $Matches[1] }); npm test && npm run test:e2e -- tests/e2e/configuracion.spec.ts`
-Expected: PASS.
-
-- [ ] **Step 6: Commit**
-
-```bash
-git add src/domain/tipos.ts src/data/repositorio.ts src/data/validaciones.ts src/app/actions.ts src/components/ListaEditable.tsx src/components/GestionConfiguracion.tsx tests/e2e/configuracion.spec.ts tests/domain/validaciones.test.ts
-git commit -m "feat: editar monto de cuota por curso"
-```
-
-### Task 5: Indicador y tabla de deuda en el dashboard
-
-**Files:**
-- Modify: `src/app/page.tsx`
-- Create: `tests/e2e/cuotas.spec.ts`
-
-**Interfaces:**
-- Consumes: `alumnosConDeudaCuotas`, `obtenerConceptoIdPorNombre`, `listarAlumnos`, `listarPagos`.
-- Produces: sección `Cuotas pendientes` en `/`, con tabla y estado vacío.
-
-- [ ] **Step 1: Crear e2e fallante**
-
-```ts
-import { expect, test } from '@playwright/test';
-
-test('muestra la deuda de cuotas y la quita al pagar', async ({ page }) => {
-  const dni = String(Date.now() + Math.floor(Math.random() * 1000)).slice(-8);
-  const nombre = `Deuda${Date.now()}`;
-
-  await page.goto('/configuracion');
-  await page.getByLabel('Cuota mensual de Kids 1').fill('100');
-  await page.getByRole('button', { name: 'Guardar Kids 1' }).click();
-
-  await page.goto('/alumnos/nuevo');
-  await page.getByLabel('Nombre').fill(nombre);
-  await page.getByLabel('Apellido').fill('Alumno');
-  await page.getByLabel('DNI').fill(dni);
-  await page.getByLabel('Teléfono').fill('3431234567');
-  await page.getByLabel('Curso').selectOption({ label: 'Kids 1' });
-  await page.getByRole('button', { name: 'Guardar alumno' }).click();
-  await expect(page.getByText('Alumno guardado')).toBeVisible();
-
-  await page.goto('/');
-  const deuda = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Cuotas pendientes' }) });
-  await expect(deuda.getByRole('link', { name: new RegExp(nombre) })).toBeVisible();
-
-  await page.goto('/pagos');
-  await page.getByRole('button', { name: 'Registrar pago' }).click();
-  await page.getByLabel('Alumno').selectOption({ label: `${nombre} Alumno` });
-  await page.getByLabel('Concepto').selectOption({ label: 'Cuota' });
-  await page.getByLabel('Mes de la cuota').selectOption(String(new Date().getMonth() + 1));
-  await page.getByLabel('Año de la cuota').fill(String(new Date().getFullYear()));
-  await page.getByLabel('Monto').fill('100');
-  await page.getByRole('button', { name: 'Guardar pago' }).click();
-  await expect(page.getByText('Pago guardado')).toBeVisible();
-
-  await page.goto('/');
-  await expect(deuda.getByRole('link', { name: new RegExp(nombre) })).toHaveCount(0);
-});
-```
-
-- [ ] **Step 2: Correr e2e y verificar que falla**
-
-Run: `$env:DATABASE_URL = (Get-Content -LiteralPath '.env.local' | Where-Object { $_ -match '^DATABASE_URL=(.*) npm run test:e2e -- tests/e2e/cuotas.spec.ts`
-Expected: FAIL por falta de sección `Cuotas pendientes`.
-
-- [ ] **Step 3: Implementar dashboard**
-
-En `src/app/page.tsx`, obtener `conceptoCuotaId`, pasar `alumnos`, `pagos`, año y mes a `alumnosConDeudaCuotas`. El indicador usa la suma de `total` de ese resultado. Agregar sección después de `Ingresos vs gastos` con tabla `Alumno | Curso | Meses | Total` y estado vacío `Ningún alumno debe cuotas de este período.`
-
-- [ ] **Step 4: Correr e2e completo**
-
-Run: `$env:DATABASE_URL = ...; npm run test:e2e`
-Expected: PASS con los 7 tests anteriores más el nuevo.
-
-- [ ] **Step 5: Commit**
-
-```bash
-git add src/app/page.tsx tests/e2e/cuotas.spec.ts
-git commit -m "feat: listar cuotas pendientes en el dashboard"
-```
-
-### Task 6: Seed aleatorio repetible
-
-**Files:**
-- Modify: `src/data/semillas.ts`
-- Test: doble ejecución del seed
-
-**Interfaces:**
-- Consumes: `pagos`, `cursos`, `alumnos`, `conceptosPago`, `categoriasGasto`, `gastos`, `notas`, `configuracion`.
-- Produces: seed idempotente con datos de ejemplo estables.
-
-- [ ] **Step 1: Verificar conteo inicial**
-
-Run: `$env:DATABASE_URL = ...; npx tsx -e "import { getDb } from './src/data/db'; import { alumnos } from './src/data/schema'; console.log((await getDb().select().from(alumnos)).length)"`
-Expected: imprime el conteo actual.
-
-- [ ] **Step 2: Reescribir `src/data/semillas.ts`**
-
-Usar `createHash` de `node:crypto` para derivar UUIDs estables desde claves como `curso:Kids 1`, `alumno:0`, `cuota:0:3`. Implementar PRNG `mulberry32` con semilla fija. Conceptos de pago: `Cuota`, `Inscripción`, `Examen`, `Materiales`, `Otro`. Categorías de gasto: `Alquiler`, `Sueldos`, `Insumos`, `Servicios`, `Varios`; renombrar valores heredados `Materiales`→`Insumos` y `Otros`→`Varios` solo si el destino no existe. Insertar catálogos con IDs estables y `onConflictDoNothing`. Insertar alumnos con nombres y DNIs únicos, cuotas generadas entre marzo y el mes actual con estados mezclados, pagos de inscripción manuales, gastos y notas, todo con IDs estables y `onConflictDoNothing`.
-
-- [ ] **Step 3: Ejecutar seed dos veces**
-
-Run: `$env:DATABASE_URL = ...; npm run db:seed && npm run db:seed`
-Expected: `Semillas cargadas` dos veces, sin errores de duplicado.
-
-- [ ] **Step 4: Verificar que no cambió el conteo**
-
-Repetir Step 1. Expected: mismo número que antes de los dos seed.
-
-- [ ] **Step 5: Commit**
-
-```bash
-git add src/data/semillas.ts
-git commit -m "feat: seed aleatorio repetible y sin duplicados"
-```
-
-### Task 7: Verificación final y deploy
-
-**Files:**
-- Ninguno.
-
-**Interfaces:**
-- Consumes: todas las tareas anteriores.
-- Produces: rama `main` lista y deployment automático.
-
-- [ ] **Step 1: Correr verificaciones completas**
-
-Run: `$env:DATABASE_URL = ...; npm test && npm run build && npm run test:e2e`
-Expected: PASS, con 8 e2e tests.
-
-- [ ] **Step 2: Revisar estado**
-
-Run: `git status --short && git log --oneline -10`
-Expected: working tree limpio y los 6 commits nuevos.
-
-- [ ] **Step 3: Pushear**
-
-Run: `git push origin main`
-Expected: Vercel dispara deployment de producción.
-
-- [ ] **Step 4: Confirmar deployment**
-
-Run: `npx --yes vercel@latest inspect <la-url-que-imprimio-step-3> --scope felipe-projects5`
-Expected: `status: Ready`.
- } | ForEach-Object { $Matches[1] }); npm run test:e2e -- tests/e2e/cuotas.spec.ts`
-Expected: FAIL por falta de sección `Cuotas pendientes`.
-
-- [ ] **Step 3: Implementar dashboard**
-
-En `src/app/page.tsx`, obtener `conceptoCuotaId`, pasar `alumnos`, `pagos`, año y mes a `alumnosConDeudaCuotas`. El indicador usa la suma de `total` de ese resultado. Agregar sección después de `Ingresos vs gastos` con tabla `Alumno | Curso | Meses | Total` y estado vacío `Ningún alumno debe cuotas de este período.`
-
-- [ ] **Step 4: Correr e2e completo**
-
-Run: `$env:DATABASE_URL = (Get-Content -LiteralPath '.env.local' | Where-Object { $_ -match '^DATABASE_URL=(.*) npm run test:e2e`
-Expected: PASS con los 7 tests anteriores más el nuevo.
-
-- [ ] **Step 5: Commit**
-
-```bash
-git add src/app/page.tsx tests/e2e/cuotas.spec.ts
-git commit -m "feat: listar cuotas pendientes en el dashboard"
-```
-
-### Task 6: Seed aleatorio repetible
-
-**Files:**
-- Modify: `src/data/semillas.ts`
-- Test: doble ejecución del seed
-
-**Interfaces:**
-- Consumes: `pagos`, `cursos`, `alumnos`, `conceptosPago`, `categoriasGasto`, `gastos`, `notas`, `configuracion`.
-- Produces: seed idempotente con datos de ejemplo estables.
-
-- [ ] **Step 1: Verificar conteo inicial**
-
-Run: `$env:DATABASE_URL = ...; npx tsx -e "import { getDb } from './src/data/db'; import { alumnos } from './src/data/schema'; console.log((await getDb().select().from(alumnos)).length)"`
-Expected: imprime el conteo actual.
-
-- [ ] **Step 2: Reescribir `src/data/semillas.ts`**
-
-Usar `createHash` de `node:crypto` para derivar UUIDs estables desde claves como `curso:Kids 1`, `alumno:0`, `cuota:0:3`. Implementar PRNG `mulberry32` con semilla fija. Conceptos de pago: `Cuota`, `Inscripción`, `Examen`, `Materiales`, `Otro`. Categorías de gasto: `Alquiler`, `Sueldos`, `Insumos`, `Servicios`, `Varios`; renombrar valores heredados `Materiales`→`Insumos` y `Otros`→`Varios` solo si el destino no existe. Insertar catálogos con IDs estables y `onConflictDoNothing`. Insertar alumnos con nombres y DNIs únicos, cuotas generadas entre marzo y el mes actual con estados mezclados, pagos de inscripción manuales, gastos y notas, todo con IDs estables y `onConflictDoNothing`.
-
-- [ ] **Step 3: Ejecutar seed dos veces**
-
-Run: `$env:DATABASE_URL = ...; npm run db:seed && npm run db:seed`
-Expected: `Semillas cargadas` dos veces, sin errores de duplicado.
-
-- [ ] **Step 4: Verificar que no cambió el conteo**
-
-Repetir Step 1. Expected: mismo número que antes de los dos seed.
-
-- [ ] **Step 5: Commit**
-
-```bash
-git add src/data/semillas.ts
-git commit -m "feat: seed aleatorio repetible y sin duplicados"
-```
-
-### Task 7: Verificación final y deploy
-
-**Files:**
-- Ninguno.
-
-**Interfaces:**
-- Consumes: todas las tareas anteriores.
-- Produces: rama `main` lista y deployment automático.
-
-- [ ] **Step 1: Correr verificaciones completas**
-
-Run: `$env:DATABASE_URL = ...; npm test && npm run build && npm run test:e2e`
-Expected: PASS, con 8 e2e tests.
-
-- [ ] **Step 2: Revisar estado**
-
-Run: `git status --short && git log --oneline -10`
-Expected: working tree limpio y los 6 commits nuevos.
-
-- [ ] **Step 3: Pushear**
-
-Run: `git push origin main`
-Expected: Vercel dispara deployment de producción.
-
-- [ ] **Step 4: Confirmar deployment**
-
-Run: `npx --yes vercel@latest inspect <la-url-que-imprimio-step-3> --scope felipe-projects5`
-Expected: `status: Ready`.
- } | ForEach-Object { $Matches[1] }); npm run test:e2e`
-Expected: PASS con los 7 tests anteriores más el nuevo.
-
-- [ ] **Step 5: Commit**
-
-```bash
-git add src/app/page.tsx tests/e2e/cuotas.spec.ts
-git commit -m "feat: listar cuotas pendientes en el dashboard"
-```
-
-### Task 6: Seed aleatorio repetible
-
-**Files:**
-- Modify: `src/data/semillas.ts`
-- Test: doble ejecución del seed
-
-**Interfaces:**
-- Consumes: `pagos`, `cursos`, `alumnos`, `conceptosPago`, `categoriasGasto`, `gastos`, `notas`, `configuracion`.
-- Produces: seed idempotente con datos de ejemplo estables.
-
-- [ ] **Step 1: Verificar conteo inicial**
-
-Run: `$env:DATABASE_URL = (Get-Content -LiteralPath '.env.local' | Where-Object { $_ -match '^DATABASE_URL=(.*) npx tsx -e "import { getDb } from './src/data/db'; import { alumnos } from './src/data/schema'; console.log((await getDb().select().from(alumnos)).length)"`
-Expected: imprime el conteo actual.
-
-- [ ] **Step 2: Reescribir `src/data/semillas.ts`**
-
-Usar `createHash` de `node:crypto` para derivar UUIDs estables desde claves como `curso:Kids 1`, `alumno:0`, `cuota:0:3`. Implementar PRNG `mulberry32` con semilla fija. Conceptos de pago: `Cuota`, `Inscripción`, `Examen`, `Materiales`, `Otro`. Categorías de gasto: `Alquiler`, `Sueldos`, `Insumos`, `Servicios`, `Varios`; renombrar valores heredados `Materiales`→`Insumos` y `Otros`→`Varios` solo si el destino no existe. Insertar catálogos con IDs estables y `onConflictDoNothing`. Insertar alumnos con nombres y DNIs únicos, cuotas generadas entre marzo y el mes actual con estados mezclados, pagos de inscripción manuales, gastos y notas, todo con IDs estables y `onConflictDoNothing`.
-
-- [ ] **Step 3: Ejecutar seed dos veces**
-
-Run: `$env:DATABASE_URL = ...; npm run db:seed && npm run db:seed`
-Expected: `Semillas cargadas` dos veces, sin errores de duplicado.
-
-- [ ] **Step 4: Verificar que no cambió el conteo**
-
-Repetir Step 1. Expected: mismo número que antes de los dos seed.
-
-- [ ] **Step 5: Commit**
-
-```bash
-git add src/data/semillas.ts
-git commit -m "feat: seed aleatorio repetible y sin duplicados"
-```
-
-### Task 7: Verificación final y deploy
-
-**Files:**
-- Ninguno.
-
-**Interfaces:**
-- Consumes: todas las tareas anteriores.
-- Produces: rama `main` lista y deployment automático.
-
-- [ ] **Step 1: Correr verificaciones completas**
-
-Run: `$env:DATABASE_URL = ...; npm test && npm run build && npm run test:e2e`
-Expected: PASS, con 8 e2e tests.
-
-- [ ] **Step 2: Revisar estado**
-
-Run: `git status --short && git log --oneline -10`
-Expected: working tree limpio y los 6 commits nuevos.
-
-- [ ] **Step 3: Pushear**
-
-Run: `git push origin main`
-Expected: Vercel dispara deployment de producción.
-
-- [ ] **Step 4: Confirmar deployment**
-
-Run: `npx --yes vercel@latest inspect <la-url-que-imprimio-step-3> --scope felipe-projects5`
-Expected: `status: Ready`.
- } | ForEach-Object { $Matches[1] }); npx tsx -e "import { getDb } from './src/data/db'; import { alumnos } from './src/data/schema'; console.log((await getDb().select().from(alumnos)).length)"`
-Expected: imprime el conteo actual.
-
-- [ ] **Step 2: Reescribir `src/data/semillas.ts`**
-
-Usar `createHash` de `node:crypto` para derivar UUIDs estables desde claves como `curso:Kids 1`, `alumno:0`, `cuota:0:3`. Implementar PRNG `mulberry32` con semilla fija. Conceptos de pago: `Cuota`, `Inscripción`, `Examen`, `Materiales`, `Otro`. Categorías de gasto: `Alquiler`, `Sueldos`, `Insumos`, `Servicios`, `Varios`; renombrar valores heredados `Materiales`→`Insumos` y `Otros`→`Varios` solo si el destino no existe. Insertar catálogos con IDs estables y `onConflictDoNothing`. Insertar alumnos con nombres y DNIs únicos, cuotas generadas entre marzo y el mes actual con estados mezclados, pagos de inscripción manuales, gastos y notas, todo con IDs estables y `onConflictDoNothing`.
-
-- [ ] **Step 3: Ejecutar seed dos veces**
-
-Run: `$env:DATABASE_URL = (Get-Content -LiteralPath '.env.local' | Where-Object { $_ -match '^DATABASE_URL=(.*) npm run db:seed && npm run db:seed`
-Expected: `Semillas cargadas` dos veces, sin errores de duplicado.
-
-- [ ] **Step 4: Verificar que no cambió el conteo**
-
-Repetir Step 1. Expected: mismo número que antes de los dos seed.
-
-- [ ] **Step 5: Commit**
-
-```bash
-git add src/data/semillas.ts
-git commit -m "feat: seed aleatorio repetible y sin duplicados"
-```
-
-### Task 7: Verificación final y deploy
-
-**Files:**
-- Ninguno.
-
-**Interfaces:**
-- Consumes: todas las tareas anteriores.
-- Produces: rama `main` lista y deployment automático.
-
-- [ ] **Step 1: Correr verificaciones completas**
-
-Run: `$env:DATABASE_URL = ...; npm test && npm run build && npm run test:e2e`
-Expected: PASS, con 8 e2e tests.
-
-- [ ] **Step 2: Revisar estado**
-
-Run: `git status --short && git log --oneline -10`
-Expected: working tree limpio y los 6 commits nuevos.
-
-- [ ] **Step 3: Pushear**
-
-Run: `git push origin main`
-Expected: Vercel dispara deployment de producción.
-
-- [ ] **Step 4: Confirmar deployment**
-
-Run: `npx --yes vercel@latest inspect <la-url-que-imprimio-step-3> --scope felipe-projects5`
-Expected: `status: Ready`.
- } | ForEach-Object { $Matches[1] }); npm run db:seed && npm run db:seed`
-Expected: `Semillas cargadas` dos veces, sin errores de duplicado.
-
-- [ ] **Step 4: Verificar que no cambió el conteo**
-
-Repetir Step 1. Expected: mismo número que antes de los dos seed.
-
-- [ ] **Step 5: Commit**
-
-```bash
-git add src/data/semillas.ts
-git commit -m "feat: seed aleatorio repetible y sin duplicados"
-```
-
-### Task 7: Verificación final y deploy
-
-**Files:**
-- Ninguno.
-
-**Interfaces:**
-- Consumes: todas las tareas anteriores.
-- Produces: rama `main` lista y deployment automático.
-
-- [ ] **Step 1: Correr verificaciones completas**
-
-Run: `$env:DATABASE_URL = (Get-Content -LiteralPath '.env.local' | Where-Object { $_ -match '^DATABASE_URL=(.*) npm test && npm run build && npm run test:e2e`
-Expected: PASS, con 8 e2e tests.
-
-- [ ] **Step 2: Revisar estado**
-
-Run: `git status --short && git log --oneline -10`
-Expected: working tree limpio y los 6 commits nuevos.
-
-- [ ] **Step 3: Pushear**
-
-Run: `git push origin main`
-Expected: Vercel dispara deployment de producción.
-
-- [ ] **Step 4: Confirmar deployment**
-
-Run: `npx --yes vercel@latest inspect <la-url-que-imprimio-step-3> --scope felipe-projects5`
-Expected: `status: Ready`.
- } | ForEach-Object { $Matches[1] }); npm test && npm run build && npm run test:e2e`
-Expected: PASS, con 8 e2e tests.
-
-- [ ] **Step 2: Revisar estado**
-
-Run: `git status --short && git log --oneline -10`
-Expected: working tree limpio y los 6 commits nuevos.
-
-- [ ] **Step 3: Pushear**
-
-Run: `git push origin main`
-Expected: Vercel dispara deployment de producción.
-
-- [ ] **Step 4: Confirmar deployment**
-
-Run: `npx --yes vercel@latest inspect <la-url-que-imprimio-step-3> --scope felipe-projects5`
-Expected: `status: Ready`.
+Run: `git ls-remote --heads origin cuotas-automaticas`
+Expected: hash remoto igual al local.
