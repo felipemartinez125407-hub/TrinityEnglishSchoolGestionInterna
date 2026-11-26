@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Nota, Pago } from '@/domain/tipos';
 import {
   esPagoDuplicado,
+  gastosDelMes,
   ingresosDelMes,
   montoCuotasPendientes,
   promedio,
@@ -44,6 +45,16 @@ describe('montoCuotasPendientes', () => {
       { alumnoId: 'a2', fecha: '2025-05-02', mesCuota: 5, anioCuota: 2025, conceptoId: 'cuota', monto: 300, estado: 'pendiente' },
     ];
     expect(montoCuotasPendientes(pagos, 2026)).toBe(100);
+  });
+});
+
+describe('gastosDelMes', () => {
+  it('excluye anulados', () => {
+    const gastos = [
+      { id: 'g1', fecha: '2026-05-02', concepto: 'Alquiler', monto: 500, categoriaId: 'alquiler', nota: null, anulado: false },
+      { id: 'g2', fecha: '2026-05-03', concepto: 'Luz', monto: 100, categoriaId: 'servicios', nota: null, anulado: true },
+    ];
+    expect(gastosDelMes(gastos, 2026, 5)).toBe(500);
   });
 });
 

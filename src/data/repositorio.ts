@@ -1,8 +1,8 @@
 import { and, eq, getTableColumns, ilike, like, or } from 'drizzle-orm';
-import type { AlumnoConCurso, Pago } from '@/domain/tipos';
-import { validarAlumno, validarPago, type AlumnoForm, type PagoForm } from '@/domain/validaciones';
+import type { AlumnoConCurso, Gasto, Pago } from '@/domain/tipos';
+import { validarAlumno, validarGasto, validarPago, type AlumnoForm, type GastoForm, type PagoForm } from '@/domain/validaciones';
 import { getDb } from './db';
-import { alumnos, conceptosPago, cursos, pagos } from './schema';
+import { alumnos, categoriasGasto, conceptosPago, cursos, gastos, pagos } from './schema';
 
 function errorDeDuplicado(error: unknown): string | null {
   const mensaje = error instanceof Error ? error.message : String(error);
@@ -136,4 +136,49 @@ export async function guardarPago(input: PagoForm): Promise<string> {
 
 export async function anularPago(id: string): Promise<void> {
   await getDb().update(pagos).set({ estado: 'anulado' }).where(eq(pagos.id, id));
+}
+
+export async function listarCategoriasGasto(): Promise<Array<{ id: string; nombre: string }>> {
+  return getDb()
+    .select({ id: categoriasGasto.id, nombre: categoriasGasto.nombre })
+    .from(categoriasGasto)
+    .where(eq(categoriasGasto.activo, true))
+    .orderBy(categoriasGasto.nombre);
+}
+
+export async function listarGastos(
+  filtro: { anio?: number; mes?: number } = {},
+): Promise<Gasto[]> {
+  const condiciones = [];
+  if (filtro.anio && filtro.mes) {
+    condiciones.push(like(gastos.fecha, `${filtro.anio}-${String(filtro.mes).padStart(2, '0')}-%`));
+  } else if (filtro.anio) {
+    condiciones.push(like(gastos.fecha, `${filtro.anio}-%`));
+  }
+
+  const filas = await getDb()
+    .select({ ...getTableColumns(gastos) })
+    .from(gastos)
+    .where(condiciones.length ? and(...condiciones) : undefined)
+    .orderBy(gastos.fecha);
+  return filas as unknown as Gasto[];
+}
+
+export async function guardarGasto(input: GastoForm): Promise<string> {
+  const errores = validarGasto(input);
+  if (Object.keys(errores).length > 0) throw new Error(JSON.stringify(errores));
+
+  const [fila] = await getDb().insert(gastos).values({
+    fecha: input.fecha,
+    concepto: input.concepto.trim(),
+    monto: input.monto,
+    categoriaId: input.categoriaId,
+    nota: input.nota.trim() || null,
+    anulado: false,
+  }).returning({ id: gastos.id });
+  return fila.id;
+}
+
+export async function anularGasto(id: string): Promise<void> {
+  await getDb().update(gastos).set({ anulado: true }).where(eq(gastos.id, id));
 }

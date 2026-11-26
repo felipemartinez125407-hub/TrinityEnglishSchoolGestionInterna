@@ -2,13 +2,15 @@
 
 import { revalidatePath } from 'next/cache';
 import {
+  anularGasto,
   anularPago,
   guardarAlumno,
+  guardarGasto,
   guardarPago,
   inactivarAlumno,
 } from '@/data/repositorio';
 import type { EstadoAccion } from '@/domain/estado-accion';
-import type { AlumnoForm, PagoForm } from '@/domain/validaciones';
+import type { AlumnoForm, GastoForm, PagoForm } from '@/domain/validaciones';
 
 export async function guardarAlumnoAction(
   _estado: EstadoAccion,
@@ -96,4 +98,30 @@ export async function anularPagoAction(id: string, alumnoId: string): Promise<vo
   await anularPago(id);
   revalidatePath('/pagos');
   revalidatePath(`/alumnos/${alumnoId}`);
+}
+
+export async function guardarGastoAction(
+  _estado: EstadoAccion,
+  formData: FormData,
+): Promise<EstadoAccion> {
+  const input: GastoForm = {
+    fecha: String(formData.get('fecha') ?? ''),
+    concepto: String(formData.get('concepto') ?? ''),
+    monto: Number(formData.get('monto')),
+    categoriaId: String(formData.get('categoriaId') ?? ''),
+    nota: String(formData.get('nota') ?? ''),
+  };
+
+  try {
+    await guardarGasto(input);
+    revalidatePath('/gastos');
+    return { ok: true, mensaje: 'Gasto guardado', errores: {} };
+  } catch (error) {
+    return resultadoError(error, 'No se pudo guardar el gasto. Intente nuevamente.');
+  }
+}
+
+export async function anularGastoAction(id: string): Promise<void> {
+  await anularGasto(id);
+  revalidatePath('/gastos');
 }

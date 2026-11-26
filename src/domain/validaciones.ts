@@ -46,6 +46,25 @@ export function validarAlumno(input: AlumnoForm): Record<string, string> {
   return errores;
 }
 
+export interface GastoForm {
+  fecha: string;
+  concepto: string;
+  monto: number;
+  categoriaId: string;
+  nota: string;
+}
+
+export function validarGasto(input: GastoForm): Record<string, string> {
+  const errores: Record<string, string> = {};
+
+  if (!FechaISO.test(input.fecha)) errores.fecha = 'Ingrese una fecha válida.';
+  if (!input.concepto.trim()) errores.concepto = 'Ingrese el concepto.';
+  if (!input.categoriaId) errores.categoriaId = 'Elija una categoría.';
+  if (!Number.isFinite(input.monto) || input.monto <= 0) errores.monto = 'El monto debe ser mayor a cero.';
+
+  return errores;
+}
+
 export function validarPago(input: PagoForm): Record<string, string> {
   const errores: Record<string, string> = {};
 

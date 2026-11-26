@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { validarAlumno, validarPago, type AlumnoForm, type PagoForm } from '@/domain/validaciones';
+import { validarAlumno, validarGasto, validarPago, type AlumnoForm, type GastoForm, type PagoForm } from '@/domain/validaciones';
 
 function base(cambios: Partial<AlumnoForm> = {}): AlumnoForm {
   return {
@@ -51,4 +51,20 @@ describe('validarPago', () => {
     expect(validarPago(pagoBase({ conceptoId: 'cuota', mesCuota: null, anioCuota: null })).mesCuota).toBeDefined();
     expect(validarPago(pagoBase({ conceptoId: 'examen', mesCuota: null, anioCuota: null }))).toEqual({});
   });
+});
+
+function gastoBase(cambios: Partial<GastoForm> = {}): GastoForm {
+  return {
+    fecha: '2026-05-02',
+    concepto: 'Alquiler',
+    monto: 500,
+    categoriaId: 'alquiler',
+    nota: '',
+    ...cambios,
+  };
+}
+
+describe('validarGasto', () => {
+  it('rechaza concepto vacío', () => expect(validarGasto(gastoBase({ concepto: '' })).concepto).toBeDefined());
+  it('rechaza monto negativo', () => expect(validarGasto(gastoBase({ monto: -5 })).monto).toBeDefined());
 });
