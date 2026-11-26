@@ -19,5 +19,6 @@ test('registrar pago y verlo en ingresos', async ({ page }) => {
 
   await page.getByLabel('Mes', { exact: true }).selectOption('5');
   await page.getByLabel('Año', { exact: true }).fill('2026');
-  await expect(page.getByText('$ 100', { exact: true })).toBeVisible();
+  const total = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Ingresos del mes' }) });
+  await expect(total.getByText('$ 100', { exact: true })).toBeVisible();
 });
