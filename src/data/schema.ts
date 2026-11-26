@@ -1,9 +1,11 @@
+import { sql } from 'drizzle-orm';
 import { boolean, date, integer, numeric, pgTable, text, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 
 export const cursos = pgTable('cursos', {
   id: uuid('id').defaultRandom().primaryKey(),
   nombre: text('nombre').notNull(),
   activo: boolean('activo').default(true).notNull(),
+  montoCuota: numeric('monto_cuota', { precision: 12, scale: 2, mode: 'number' }),
 }, (t) => [uniqueIndex('cursos_nombre_idx').on(t.nombre)]);
 
 export const alumnos = pgTable('alumnos', {
@@ -38,7 +40,12 @@ export const pagos = pgTable('pagos', {
   conceptoId: uuid('concepto_id').references(() => conceptosPago.id).notNull(),
   monto: numeric('monto', { precision: 12, scale: 2, mode: 'number' }).notNull(),
   estado: text('estado').notNull(),
-});
+  esGenerada: boolean('es_generada').default(false).notNull(),
+}, (t) => [
+  uniqueIndex('pagos_alumno_anio_mes_generada_idx')
+    .on(t.alumnoId, t.anioCuota, t.mesCuota)
+    .where(sql`${t.esGenerada}`),
+]);
 
 export const categoriasGasto = pgTable('categorias_gasto', {
   id: uuid('id').defaultRandom().primaryKey(),
