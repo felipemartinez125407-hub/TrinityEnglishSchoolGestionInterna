@@ -71,6 +71,65 @@ export function montoFinalConDescuento(precio: number, descuentoFamiliar: boolea
   return redondear(descuentoFamiliar ? precio * 0.8 : precio);
 }
 
+export function montoBaseDeCuota(
+  cuota: Pick<Pago, 'monto' | 'montoBase'> | null | undefined,
+  precioActual: number | null,
+): number | null {
+  if (cuota?.montoBase != null && cuota.montoBase > 0) return cuota.montoBase;
+  if (cuota?.monto != null && cuota.monto > 0) return cuota.monto;
+  return precioActual;
+}
+
+export function cuotasParaReprecificar(
+  pagos: Pago[],
+  alumnos: Alumno[],
+  cursoId: string,
+  conceptoCuotaId: string,
+  anioActual: number,
+  mesActual: number,
+): string[] {
+  const alumnosDelCurso = new Map(
+    alumnos
+      .filter((alumno) => alumno.activo && alumno.cursoId === cursoId)
+      .map((alumno) => [alumno.id, alumno]),
+  );
+  const limite = anioActual * 12 + mesActual - 1;
+
+  return pagos
+    .filter((pago) =>
+      pago.id
+      && pago.esGenerada
+      && pago.estado === 'pendiente'
+      && pago.conceptoId === conceptoCuotaId
+      && alumnosDelCurso.has(pago.alumnoId)
+      && pago.anioCuota !== null
+      && pago.mesCuota !== null
+      && pago.mesCuota >= 3
+      && pago.anioCuota * 12 + pago.mesCuota - 1 >= limite)
+    .map((pago) => pago.id!);
+}
+
+export function cuotasPendientesParaPago(
+  pagos: Pago[],
+  alumnoId: string,
+  conceptoCuotaId: string,
+  hoy = new Date(),
+): Array<{ anio: number; mes: number; monto: number }> {
+  const limite = hoy.getFullYear() * 12 + hoy.getMonth();
+  return pagos
+    .filter((pago) =>
+      pago.esGenerada
+      && pago.estado === 'pendiente'
+      && pago.alumnoId === alumnoId
+      && pago.conceptoId === conceptoCuotaId
+      && pago.anioCuota !== null
+      && pago.mesCuota !== null
+      && pago.mesCuota >= 3
+      && pago.anioCuota * 12 + pago.mesCuota - 1 <= limite)
+    .map((pago) => ({ anio: pago.anioCuota!, mes: pago.mesCuota!, monto: pago.monto }))
+    .sort((a, b) => a.anio - b.anio || a.mes - b.mes);
+}
+
 export function ingresosDelMes(pagos: Pago[], anio: number, mes: number): number {
   const prefijo = `${anio}-${String(mes).padStart(2, '0')}`;
   return redondear(

@@ -20,16 +20,19 @@ export function GestionPagos({ alumnos, conceptos, pagos, alumnoIdFijo, mostrarT
   const [mostrarFormulario, setMostrarFormulario] = useState(false);
   const [anio, setAnio] = useState(new Date().getFullYear());
   const [mes, setMes] = useState(new Date().getMonth() + 1);
+  const [categoriaId, setCategoriaId] = useState('');
+  const cerrarFormulario = () => setMostrarFormulario(false);
 
   const visibles = alumnoIdFijo ? pagos.filter((pago) => pago.alumnoId === alumnoIdFijo) : pagos;
-  const total = mostrarTotal ? ingresosDelMes(visibles, anio, mes) : null;
-  const filtrados = visibles.filter((pago) => pago.fecha.startsWith(`${anio}-${String(mes).padStart(2, '0')}`));
+  const porMes = visibles.filter((pago) => pago.fecha.startsWith(`${anio}-${String(mes).padStart(2, '0')}`));
+  const filtrados = porMes.filter((pago) => categoriaId === '' || pago.conceptoId === categoriaId);
+  const total = mostrarTotal ? ingresosDelMes(filtrados, anio, mes) : null;
 
   return (
     <>
       <p><button type="button" onClick={() => setMostrarFormulario((valor) => !valor)}>Registrar pago</button></p>
       {mostrarFormulario && (
-        <FormularioPago alumnos={alumnos} conceptos={conceptos} pagos={visibles} alumnoIdFijo={alumnoIdFijo} />
+        <FormularioPago alumnos={alumnos} conceptos={conceptos} pagos={visibles} alumnoIdFijo={alumnoIdFijo} onGuardado={cerrarFormulario} />
       )}
 
       {mostrarTotal && (
@@ -45,6 +48,13 @@ export function GestionPagos({ alumnos, conceptos, pagos, alumnoIdFijo, mostrarT
           <div className="campo">
             <label htmlFor="anioFiltro">Año</label>
             <input id="anioFiltro" type="number" value={anio} onChange={(evento) => setAnio(Number(evento.target.value))} />
+          </div>
+          <div className="campo">
+            <label htmlFor="categoriaIngresoFiltro">Filtrar por categoría</label>
+            <select id="categoriaIngresoFiltro" value={categoriaId} onChange={(evento) => setCategoriaId(evento.target.value)}>
+              <option value="">Todas</option>
+              {conceptos.map((concepto) => <option key={concepto.id} value={concepto.id}>{concepto.nombre}</option>)}
+            </select>
           </div>
         </section>
       )}

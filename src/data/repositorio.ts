@@ -1,5 +1,12 @@
-import { and, eq, getTableColumns, ilike, like, or } from 'drizzle-orm';
-import { cuotasFaltantes, mesesGeneracion, montoFinalConDescuento } from '@/domain/calculos';
+import { and, eq, getTableColumns, ilike, inArray, like, or } from 'drizzle-orm';
+import {
+  cuotasFaltantes,
+  cuotasParaReprecificar,
+  cuotasPendientesParaPago,
+  mesesGeneracion,
+  montoBaseDeCuota,
+  montoFinalConDescuento,
+} from '@/domain/calculos';
 import type { AlumnoConCurso, Gasto, ItemLista, Nota, Pago, TipoLista } from '@/domain/tipos';
 import {
   validarAlumno,
@@ -166,6 +173,7 @@ export async function asegurarCuotasDelPeriodo(): Promise<void> {
     anioCuota: cuota.anioCuota,
     conceptoId: conceptoCuotaId,
     monto: cuota.monto,
+    montoBase: cuota.monto,
     estado: 'pendiente',
     esGenerada: true,
   }))).onConflictDoNothing();
@@ -205,8 +213,33 @@ export async function guardarPago(input: PagoForm): Promise<string> {
   const db = getDb();
   const conceptoCuotaId = await obtenerConceptoIdPorNombre('Cuota');
   const esCuota = Boolean(input.esCuota) || (conceptoCuotaId !== null && input.conceptoId === conceptoCuotaId);
+  if (esCuota && input.mesCuota !== null && input.anioCuota !== null) {
+    const pendientes = cuotasPendientesParaPago(
+      await listarPagos({ alumnoId: input.alumnoId }),
+      input.alumnoId,
+      input.conceptoId,
+    );
+    if (!pendientes.some((cuota) => cuota.anio === input.anioCuota && cuota.mes === input.mesCuota)) {
+      throw new Error(JSON.stringify({ mesCuota: 'Elija una cuota generada pendiente.' }));
+    }
+  }
+  const generada = esCuota && input.mesCuota !== null && input.anioCuota !== null
+    ? (await db
+      .select({ id: pagos.id, monto: pagos.monto, montoBase: pagos.montoBase })
+      .from(pagos)
+      .where(and(
+        eq(pagos.alumnoId, input.alumnoId),
+        eq(pagos.conceptoId, input.conceptoId),
+        eq(pagos.anioCuota, input.anioCuota),
+        eq(pagos.mesCuota, input.mesCuota),
+        eq(pagos.esGenerada, true),
+        eq(pagos.estado, 'pendiente'),
+      ))
+      .limit(1))[0]
+    : undefined;
+  const precioActual = esCuota ? await precioCuotaDelAlumno(input.alumnoId) : null;
   const montoBase = esCuota
-    ? await precioCuotaDelAlumno(input.alumnoId)
+    ? montoBaseDeCuota(generada, precioActual)
     : null;
   if (esCuota && (montoBase === null || montoBase <= 0)) {
     throw new Error(JSON.stringify({ monto: 'El alumno debe tener un curso con precio de cuota.' }));
@@ -228,19 +261,6 @@ export async function guardarPago(input: PagoForm): Promise<string> {
   };
 
   if (esCuota && input.mesCuota !== null && input.anioCuota !== null) {
-    const [generada] = await db
-      .select({ id: pagos.id })
-      .from(pagos)
-      .where(and(
-        eq(pagos.alumnoId, input.alumnoId),
-        eq(pagos.conceptoId, input.conceptoId),
-        eq(pagos.anioCuota, input.anioCuota),
-        eq(pagos.mesCuota, input.mesCuota),
-        eq(pagos.esGenerada, true),
-        eq(pagos.estado, 'pendiente'),
-      ))
-      .limit(1);
-
     if (generada) {
       await db.update(pagos).set({
         fecha: valores.fecha,
@@ -413,6 +433,26 @@ export async function listarItemsLista(tipo: TipoLista): Promise<ItemLista[]> {
   }
 }
 
+async function actualizarPreciosCuotasCurso(cursoId: string, monto: number): Promise<void> {
+  const conceptoCuotaId = await obtenerConceptoIdPorNombre('Cuota');
+  if (!conceptoCuotaId || monto <= 0) return;
+
+  const ahora = new Date();
+  const ids = cuotasParaReprecificar(
+    await listarPagos(),
+    await listarAlumnos(),
+    cursoId,
+    conceptoCuotaId,
+    ahora.getFullYear(),
+    ahora.getMonth() + 1,
+  );
+  if (ids.length === 0) return;
+
+  await getDb().update(pagos)
+    .set({ monto, montoBase: monto })
+    .where(inArray(pagos.id, ids));
+}
+
 export async function guardarItemLista(
   tipo: TipoLista,
   nombre: string,
@@ -448,6 +488,7 @@ export async function guardarItemLista(
   if (tipo === 'cursos') {
     if (id) {
       await db.update(cursos).set({ nombre: nombreLimpio, montoCuota: montoCuotaLimpio }).where(eq(cursos.id, id));
+      if (montoCuotaLimpio !== null) await actualizarPreciosCuotasCurso(id, montoCuotaLimpio);
     } else {
       const [fila] = await db.insert(cursos).values({ nombre: nombreLimpio, montoCuota: montoCuotaLimpio }).onConflictDoNothing().returning({ id: cursos.id });
       if (!fila) throw new Error('Ya existe ese nombre.');

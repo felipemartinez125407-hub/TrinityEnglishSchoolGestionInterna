@@ -1,8 +1,8 @@
 'use client';
 
-import { useActionState, useState } from 'react';
+import { useActionState, useEffect, useState } from 'react';
 import { guardarPagoAction } from '@/app/actions';
-import { esPagoDuplicado, montoFinalConDescuento } from '@/domain/calculos';
+import { cuotasPendientesParaPago, esPagoDuplicado, montoBaseDeCuota, montoFinalConDescuento } from '@/domain/calculos';
 import { estadoAccionInicial } from '@/domain/estado-accion';
 import type { AlumnoParaPago, Pago } from '@/domain/tipos';
 import { AlertaDuplicado } from './AlertaDuplicado';
@@ -12,9 +12,12 @@ interface Props {
   conceptos: Array<{ id: string; nombre: string }>;
   pagos: Pago[];
   alumnoIdFijo?: string;
+  onGuardado?: () => void;
 }
 
-export function FormularioPago({ alumnos, conceptos, pagos, alumnoIdFijo }: Props) {
+const meses = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+
+export function FormularioPago({ alumnos, conceptos, pagos, alumnoIdFijo, onGuardado }: Props) {
   const [estado, action, pendiente] = useActionState(guardarPagoAction, estadoAccionInicial);
   const [alumnoId, setAlumnoId] = useState(alumnoIdFijo ?? '');
   const [conceptoId, setConceptoId] = useState('');
@@ -25,9 +28,30 @@ export function FormularioPago({ alumnos, conceptos, pagos, alumnoIdFijo }: Prop
   const [descuentoFamiliar, setDescuentoFamiliar] = useState(false);
 
   const alumno = alumnos.find((item) => item.id === alumnoId);
-  const precioCuota = alumno?.montoCuota ?? null;
+  const conceptoCuotaId = conceptos.find((concepto) => concepto.nombre === 'Cuota')?.id ?? '';
+  const cuotasPendientes = cuotasPendientesParaPago(pagos, alumnoId, conceptoCuotaId);
+  const cuotaElegida = cuotasPendientes.some((cuota) => cuota.anio === anioCuota && cuota.mes === mesCuota);
+  const anioEfectivo = cuotaElegida ? anioCuota : cuotasPendientes[0]?.anio ?? anioCuota;
+  const mesEfectivo = cuotaElegida ? mesCuota : cuotasPendientes[0]?.mes ?? mesCuota;
+  const cuotaSeleccionada = pagos.find((pago) =>
+    pago.esGenerada
+    && pago.estado === 'pendiente'
+    && pago.alumnoId === alumnoId
+    && pago.conceptoId === conceptoCuotaId
+    && pago.anioCuota === anioEfectivo
+    && pago.mesCuota === mesEfectivo);
+  const precioCuota = montoBaseDeCuota(esCuota ? cuotaSeleccionada : undefined, alumno?.montoCuota ?? null);
   const totalCuota = precioCuota === null ? 0 : montoFinalConDescuento(precioCuota, descuentoFamiliar);
-  const duplicado = !confirmado && esPagoDuplicado(pagos, { alumnoId, anioCuota, mesCuota, conceptoId });
+  const duplicado = !confirmado && esPagoDuplicado(pagos, {
+    alumnoId,
+    anioCuota: esCuota ? anioEfectivo : anioCuota,
+    mesCuota: esCuota ? mesEfectivo : mesCuota,
+    conceptoId,
+  });
+
+  useEffect(() => {
+    if (estado.ok) onGuardado?.();
+  }, [estado.ok, onGuardado]);
 
   return (
     <form action={action} className="tarjeta">
@@ -76,17 +100,29 @@ export function FormularioPago({ alumnos, conceptos, pagos, alumnoIdFijo }: Prop
       {esCuota && (
         <>
           <div className="campo">
-            <label htmlFor="mesCuota">Mes de la cuota</label>
-            <select id="mesCuota" name="mesCuota" value={mesCuota} onChange={(evento) => { setMesCuota(Number(evento.target.value)); setConfirmado(false); }}>
-              {Array.from({ length: 12 }, (_, indice) => (
-                <option key={indice + 1} value={indice + 1}>{indice + 1}</option>
+            <label htmlFor="cuotaPagar">Cuota a pagar</label>
+            <select
+              id="cuotaPagar"
+              value={`${anioEfectivo}:${mesEfectivo}`}
+              onChange={(evento) => {
+                const [anio, mes] = evento.target.value.split(':').map(Number);
+                setAnioCuota(anio);
+                setMesCuota(mes);
+                setConfirmado(false);
+              }}
+              disabled={cuotasPendientes.length === 0}
+            >
+              {cuotasPendientes.length === 0 && <option value="">Sin cuotas pendientes</option>}
+              {cuotasPendientes.map((cuota) => (
+                <option key={`${cuota.anio}:${cuota.mes}`} value={`${cuota.anio}:${cuota.mes}`}>
+                  {meses[cuota.mes - 1]} {cuota.anio}
+                </option>
               ))}
             </select>
+            {estado.errores.mesCuota && <span className="error">{estado.errores.mesCuota}</span>}
           </div>
-          <div className="campo">
-            <label htmlFor="anioCuota">Año de la cuota</label>
-            <input id="anioCuota" name="anioCuota" type="number" value={anioCuota} onChange={(evento) => { setAnioCuota(Number(evento.target.value)); setConfirmado(false); }} />
-          </div>
+          <input type="hidden" name="anioCuota" value={anioEfectivo} />
+          <input type="hidden" name="mesCuota" value={mesEfectivo} />
         </>
       )}
 
@@ -137,7 +173,7 @@ export function FormularioPago({ alumnos, conceptos, pagos, alumnoIdFijo }: Prop
 
       {duplicado && <AlertaDuplicado onConfirmar={setConfirmado} />}
 
-      <button type="submit" disabled={pendiente || duplicado || (esCuota && precioCuota === null)}>Guardar pago</button>
+      <button type="submit" disabled={pendiente || duplicado || (esCuota && (precioCuota === null || cuotasPendientes.length === 0))}>Guardar pago</button>
     </form>
   );
 }

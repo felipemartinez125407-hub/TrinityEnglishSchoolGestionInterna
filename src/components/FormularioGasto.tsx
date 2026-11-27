@@ -1,15 +1,20 @@
 'use client';
 
-import { useActionState } from 'react';
+import { useActionState, useEffect } from 'react';
 import { guardarGastoAction } from '@/app/actions';
 import { estadoAccionInicial } from '@/domain/estado-accion';
 
 interface Props {
   categorias: Array<{ id: string; nombre: string }>;
+  onGuardado?: () => void;
 }
 
-export function FormularioGasto({ categorias }: Props) {
+export function FormularioGasto({ categorias, onGuardado }: Props) {
   const [estado, action, pendiente] = useActionState(guardarGastoAction, estadoAccionInicial);
+
+  useEffect(() => {
+    if (estado.ok) onGuardado?.();
+  }, [estado.ok, onGuardado]);
 
   return (
     <form action={action} className="tarjeta">

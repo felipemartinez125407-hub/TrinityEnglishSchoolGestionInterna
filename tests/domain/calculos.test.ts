@@ -4,11 +4,14 @@ import {
   alumnosConDeudaCuotas,
   alumnosConNotasBajas,
   cuotasFaltantes,
+  cuotasPendientesParaPago,
   esPagoDuplicado,
   gastosDelMes,
   ingresosDelMes,
   mesesDeuda,
+  cuotasParaReprecificar,
   mesesGeneracion,
+  montoBaseDeCuota,
   montoCuotasPendientes,
   montoFinalConDescuento,
   promedio,
@@ -100,6 +103,30 @@ describe('alumnosConNotasBajas', () => {
     const resultado = alumnosConNotasBajas(notas, alumnos, 2026, 6);
     expect(resultado.map((item) => item.alumnoId)).toEqual(['a1']);
     expect(resultado[0].nombreCompleto).toBe('Ana Pérez');
+  });
+});
+
+describe('cuotasPendientesParaPago', () => {
+  it('lista solo cuotas generadas pendientes, pasadas y de meses con clase', () => {
+    const cuota = (anio: number, mes: number, estado: Pago['estado'], esGenerada: boolean, alumnoId = 'a1', conceptoId = 'cuota'): Pago => ({
+      alumnoId, fecha: `${anio}-${String(mes).padStart(2, '0')}-01`, mesCuota: mes, anioCuota: anio,
+      conceptoId, monto: 100, estado, esGenerada,
+    });
+    const pagos: Pago[] = [
+      cuota(2026, 5, 'pendiente', true),
+      cuota(2026, 3, 'pendiente', true),
+      cuota(2026, 4, 'pagado', true),
+      cuota(2026, 2, 'pendiente', true),
+      cuota(2026, 7, 'pendiente', true),
+      cuota(2026, 6, 'pendiente', false),
+      cuota(2026, 6, 'pendiente', true, 'a2'),
+      cuota(2026, 6, 'pendiente', true, 'a1', 'inscripcion'),
+    ];
+
+    expect(cuotasPendientesParaPago(pagos, 'a1', 'cuota', new Date(2026, 5, 15))).toEqual([
+      { anio: 2026, mes: 3, monto: 100 },
+      { anio: 2026, mes: 5, monto: 100 },
+    ]);
   });
 });
 
@@ -203,4 +230,59 @@ it('cuotasFaltantes no se duplica si se llama dos veces con las cuotas ya insert
   }));
 
   expect(cuotasFaltantes([alumno], yaGeneradas, meses, { c1: 100 })).toEqual([]);
+});
+
+describe('montoBaseDeCuota', () => {
+  const cuota = (monto: number, montoBase?: number | null): Pago => ({
+    id: 'p1', alumnoId: 'a1', fecha: '2026-05-01', mesCuota: 5, anioCuota: 2026,
+    conceptoId: 'cuota', monto, montoBase, estado: 'pendiente', esGenerada: true,
+  });
+
+  it('respeta el precio guardado en una cuota anterior al cambio', () => {
+    expect(montoBaseDeCuota(cuota(100, 100), 200)).toBe(100);
+  });
+
+  it('usa el monto histórico cuando la cuota no tiene monto base', () => {
+    expect(montoBaseDeCuota(cuota(100), 200)).toBe(100);
+  });
+
+  it('usa el precio actual cuando no hay cuota generada', () => {
+    expect(montoBaseDeCuota(undefined, 200)).toBe(200);
+  });
+});
+
+describe('cuotasParaReprecificar', () => {
+  const alumno = (id: string, cursoId: string, activo = true): Alumno => ({
+    id, nombre: 'Ana', apellido: 'Pérez', dni: id, telefono: '3431234567',
+    esMenor: false, tutorNombre: null, tutorDni: null, tutorTelefono: null,
+    cursoId, anioLectivo: 2026, fechaInscripcion: '2026-03-01', activo, observaciones: null,
+  });
+  const pago = (
+    id: string, alumnoId: string, anioCuota: number, mesCuota: number,
+    estado: Pago['estado'] = 'pendiente', esGenerada = true, conceptoId = 'cuota',
+  ): Pago => ({
+    id, alumnoId, fecha: `${anioCuota}-${String(mesCuota).padStart(2, '0')}-01`,
+    mesCuota, anioCuota, conceptoId, monto: 100, estado, esGenerada,
+  });
+
+  it('selecciona solo pendientes generadas del curso desde el mes actual', () => {
+    const pagos = [
+      pago('anterior', 'a1', 2026, 5),
+      pago('actual', 'a1', 2026, 11),
+      pago('futura', 'a1', 2026, 12),
+      pago('pagada', 'a1', 2026, 11, 'pagado'),
+      pago('manual', 'a1', 2026, 11, 'pendiente', false),
+      pago('otroCurso', 'a2', 2026, 11),
+      pago('otroConcepto', 'a1', 2026, 11, 'pendiente', true, 'inscripcion'),
+    ];
+
+    expect(cuotasParaReprecificar(
+      pagos,
+      [alumno('a1', 'c1'), alumno('a2', 'c2'), alumno('a3', 'c1', false)],
+      'c1',
+      'cuota',
+      2026,
+      11,
+    )).toEqual(['actual', 'futura']);
+  });
 });

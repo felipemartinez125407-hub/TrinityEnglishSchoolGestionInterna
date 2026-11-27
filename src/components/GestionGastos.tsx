@@ -17,12 +17,17 @@ export function GestionGastos({ gastos, categorias }: Props) {
   const [mostrarFormulario, setMostrarFormulario] = useState(false);
   const [anio, setAnio] = useState(new Date().getFullYear());
   const [mes, setMes] = useState(new Date().getMonth() + 1);
-  const total = gastosDelMes(gastos, anio, mes);
+  const [categoriaId, setCategoriaId] = useState('');
+  const cerrarFormulario = () => setMostrarFormulario(false);
+  const filtrados = gastos.filter((gasto) =>
+    gasto.fecha.startsWith(`${anio}-${String(mes).padStart(2, '0')}`)
+    && (categoriaId === '' || gasto.categoriaId === categoriaId));
+  const total = gastosDelMes(filtrados, anio, mes);
 
   return (
     <>
       <p><button type="button" onClick={() => setMostrarFormulario((valor) => !valor)}>Registrar gasto</button></p>
-      {mostrarFormulario && <FormularioGasto categorias={categorias} />}
+      {mostrarFormulario && <FormularioGasto categorias={categorias} onGuardado={cerrarFormulario} />}
 
       <section className="tarjeta">
         <h2>Gastos del mes</h2>
@@ -37,11 +42,18 @@ export function GestionGastos({ gastos, categorias }: Props) {
           <label htmlFor="anioGastoFiltro">Año</label>
           <input id="anioGastoFiltro" type="number" value={anio} onChange={(evento) => setAnio(Number(evento.target.value))} />
         </div>
+        <div className="campo">
+          <label htmlFor="categoriaGastoFiltro">Filtrar por categoría</label>
+          <select id="categoriaGastoFiltro" value={categoriaId} onChange={(evento) => setCategoriaId(evento.target.value)}>
+            <option value="">Todas</option>
+            {categorias.map((categoria) => <option key={categoria.id} value={categoria.id}>{categoria.nombre}</option>)}
+          </select>
+        </div>
       </section>
 
       <section className="tarjeta">
         <h2>Registro de gastos</h2>
-        <ListaGastos gastos={gastos} categorias={categorias} />
+        <ListaGastos gastos={filtrados} categorias={categorias} />
       </section>
     </>
   );

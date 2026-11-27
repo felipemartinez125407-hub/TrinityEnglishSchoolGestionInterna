@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test';
 
+const meses = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+
 test('muestra la deuda de cuotas y la quita al pagar', async ({ page }) => {
   const dni = String(Date.now() + Math.floor(Math.random() * 1000)).slice(-8);
   const nombre = `Deuda${Date.now()}`;
@@ -15,12 +17,11 @@ test('muestra la deuda de cuotas y la quita al pagar', async ({ page }) => {
     await page.getByRole('button', { name: 'Registrar pago' }).click();
     await page.getByLabel('Alumno').selectOption({ label: `${nombre} Alumno` });
     await page.getByLabel('Concepto').selectOption({ label: 'Cuota' });
-    await page.getByLabel('Mes de la cuota').selectOption(String(mes));
-    await page.getByLabel('Año de la cuota').fill(String(anio));
+    await page.getByLabel('Cuota a pagar').selectOption({ label: `${meses[mes - 1]} ${anio}` });
     await expect(page.getByLabel('Precio del curso')).toHaveValue('100');
     await expect(page.getByLabel('Total a pagar')).toHaveValue('100');
     await page.getByRole('button', { name: 'Guardar pago' }).click();
-    await expect(page.getByText('Pago guardado')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Guardar pago' })).toHaveCount(0);
   };
 
   await page.goto('/configuracion');
