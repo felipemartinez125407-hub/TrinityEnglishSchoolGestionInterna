@@ -22,7 +22,7 @@ export interface PagoForm {
   esCuota?: boolean;
   monto: number;
   descuentoFamiliar?: boolean;
-  estado: 'pagado' | 'pendiente';
+  estado: 'pagado' | 'pendiente' | 'cancelada';
 }
 
 const FechaISO = /^\d{4}-\d{2}-\d{2}$/;
@@ -140,13 +140,24 @@ export function validarNota(input: NotaForm): Record<string, string> {
 
 export function validarPago(input: PagoForm): Record<string, string> {
   const errores: Record<string, string> = {};
+  const esCuota = input.esCuota || input.conceptoId === 'cuota';
+  const cancelada = input.estado === 'cancelada';
 
   if (!input.alumnoId) errores.alumnoId = 'Elija un alumno.';
   if (!FechaISO.test(input.fecha)) errores.fecha = 'Ingrese una fecha válida.';
   if (!input.conceptoId) errores.conceptoId = 'Elija un concepto.';
-  if (!Number.isFinite(input.monto) || input.monto <= 0) errores.monto = 'El monto debe ser mayor a cero.';
+  if (!['pagado', 'pendiente', 'cancelada'].includes(input.estado)) {
+    errores.estado = 'Elija un estado válido.';
+  }
+  if (cancelada && !esCuota) {
+    errores.estado = 'La cancelación solo aplica a cuotas.';
+  }
+  if (cancelada) {
+    if (input.monto !== 0) errores.monto = 'Una cuota cancelada debe tener monto 0.';
+  } else if (!Number.isFinite(input.monto) || input.monto <= 0) {
+    errores.monto = 'El monto debe ser mayor a cero.';
+  }
 
-  const esCuota = input.esCuota || input.conceptoId === 'cuota';
   if (esCuota) {
     if (input.mesCuota === null || input.mesCuota < 1 || input.mesCuota > 12) {
       errores.mesCuota = 'Elija el mes de la cuota.';

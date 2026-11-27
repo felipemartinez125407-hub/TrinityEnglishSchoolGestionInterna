@@ -37,7 +37,7 @@ export async function listarAlumnos(
   opciones: { busqueda?: string; soloActivos?: boolean } = {},
 ): Promise<AlumnoConCurso[]> {
   const db = getDb();
-  const condiciones = [];
+  const condiciones = [eq(alumnos.eliminado, false)];
 
   if (opciones.soloActivos) condiciones.push(eq(alumnos.activo, true));
   if (opciones.busqueda?.trim()) {
@@ -61,7 +61,7 @@ export async function obtenerAlumno(id: string): Promise<AlumnoConCurso | null> 
     .select({ ...getTableColumns(alumnos), cursoNombre: cursos.nombre, montoCuota: cursos.montoCuota })
     .from(alumnos)
     .leftJoin(cursos, eq(alumnos.cursoId, cursos.id))
-    .where(eq(alumnos.id, id))
+    .where(and(eq(alumnos.id, id), eq(alumnos.eliminado, false)))
     .limit(1);
   return (filas[0] as unknown as AlumnoConCurso | undefined) ?? null;
 }
@@ -102,6 +102,26 @@ export async function guardarAlumno(input: AlumnoForm, id?: string): Promise<str
 
 export async function inactivarAlumno(id: string): Promise<void> {
   await getDb().update(alumnos).set({ activo: false }).where(eq(alumnos.id, id));
+}
+
+export async function activarAlumno(id: string): Promise<void> {
+  const ahora = new Date();
+  await getDb()
+    .update(alumnos)
+    .set({
+      activo: true,
+      eliminado: false,
+      anioActivacion: ahora.getFullYear(),
+      mesActivacion: ahora.getMonth() + 1,
+    })
+    .where(and(eq(alumnos.id, id), eq(alumnos.eliminado, false)));
+}
+
+export async function eliminarAlumno(id: string): Promise<void> {
+  await getDb()
+    .update(alumnos)
+    .set({ activo: false, eliminado: true })
+    .where(eq(alumnos.id, id));
 }
 
 export async function listarCursos(): Promise<Array<{ id: string; nombre: string }>> {
@@ -190,7 +210,7 @@ export async function listarConceptosPago(): Promise<Array<{ id: string; nombre:
 export async function listarPagos(
   filtro: { alumnoId?: string; anio?: number; mes?: number } = {},
 ): Promise<Pago[]> {
-  const condiciones = [];
+  const condiciones = [eq(alumnos.eliminado, false)];
   if (filtro.alumnoId) condiciones.push(eq(pagos.alumnoId, filtro.alumnoId));
   if (filtro.anio && filtro.mes) {
     condiciones.push(like(pagos.fecha, `${filtro.anio}-${String(filtro.mes).padStart(2, '0')}-%`));
@@ -201,7 +221,8 @@ export async function listarPagos(
   const filas = await getDb()
     .select({ ...getTableColumns(pagos) })
     .from(pagos)
-    .where(condiciones.length ? and(...condiciones) : undefined)
+    .innerJoin(alumnos, eq(pagos.alumnoId, alumnos.id))
+    .where(and(...condiciones))
     .orderBy(pagos.fecha);
   return filas as unknown as Pago[];
 }
@@ -213,6 +234,9 @@ export async function guardarPago(input: PagoForm): Promise<string> {
   const db = getDb();
   const conceptoCuotaId = await obtenerConceptoIdPorNombre('Cuota');
   const esCuota = Boolean(input.esCuota) || (conceptoCuotaId !== null && input.conceptoId === conceptoCuotaId);
+  if (input.estado === 'cancelada' && !esCuota) {
+    throw new Error(JSON.stringify({ estado: 'La cancelación solo aplica a cuotas.' }));
+  }
   if (esCuota && input.mesCuota !== null && input.anioCuota !== null) {
     const pendientes = cuotasPendientesParaPago(
       await listarPagos({ alumnoId: input.alumnoId }),
@@ -244,9 +268,10 @@ export async function guardarPago(input: PagoForm): Promise<string> {
   if (esCuota && (montoBase === null || montoBase <= 0)) {
     throw new Error(JSON.stringify({ monto: 'El alumno debe tener un curso con precio de cuota.' }));
   }
-  const descuentoPorcentaje = esCuota && input.descuentoFamiliar ? 20 : null;
+  const cancelada = input.estado === 'cancelada';
+  const descuentoPorcentaje = esCuota && !cancelada && input.descuentoFamiliar ? 20 : null;
   const monto = esCuota
-    ? montoFinalConDescuento(montoBase!, input.descuentoFamiliar ?? false)
+    ? cancelada ? 0 : montoFinalConDescuento(montoBase!, input.descuentoFamiliar ?? false)
     : input.monto;
   const valores = {
     alumnoId: input.alumnoId,

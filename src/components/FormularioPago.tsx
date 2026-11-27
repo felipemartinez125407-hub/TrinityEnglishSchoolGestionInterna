@@ -26,6 +26,7 @@ export function FormularioPago({ alumnos, conceptos, pagos, alumnoIdFijo, onGuar
   const [anioCuota, setAnioCuota] = useState(new Date().getFullYear());
   const [confirmado, setConfirmado] = useState(false);
   const [descuentoFamiliar, setDescuentoFamiliar] = useState(false);
+  const [estadoPago, setEstadoPago] = useState<'pagado' | 'pendiente' | 'cancelada'>('pagado');
 
   const alumno = alumnos.find((item) => item.id === alumnoId);
   const conceptoCuotaId = conceptos.find((concepto) => concepto.nombre === 'Cuota')?.id ?? '';
@@ -41,7 +42,8 @@ export function FormularioPago({ alumnos, conceptos, pagos, alumnoIdFijo, onGuar
     && pago.anioCuota === anioEfectivo
     && pago.mesCuota === mesEfectivo);
   const precioCuota = montoBaseDeCuota(esCuota ? cuotaSeleccionada : undefined, alumno?.montoCuota ?? null);
-  const totalCuota = precioCuota === null ? 0 : montoFinalConDescuento(precioCuota, descuentoFamiliar);
+  const cancelada = estadoPago === 'cancelada';
+  const totalCuota = cancelada || precioCuota === null ? 0 : montoFinalConDescuento(precioCuota, descuentoFamiliar);
   const duplicado = !confirmado && esPagoDuplicado(pagos, {
     alumnoId,
     anioCuota: esCuota ? anioEfectivo : anioCuota,
@@ -88,6 +90,7 @@ export function FormularioPago({ alumnos, conceptos, pagos, alumnoIdFijo, onGuar
             setConceptoId(evento.target.value);
             setEsCuota(conceptos.find((concepto) => concepto.id === evento.target.value)?.nombre === 'Cuota');
             setDescuentoFamiliar(false);
+            setEstadoPago((anterior) => anterior === 'cancelada' ? 'pagado' : anterior);
             setConfirmado(false);
           }}
         >
@@ -138,6 +141,7 @@ export function FormularioPago({ alumnos, conceptos, pagos, alumnoIdFijo, onGuar
               <select
                 id="descuentoFamiliar"
                 value={descuentoFamiliar ? '20' : '0'}
+                disabled={cancelada}
                 onChange={(evento) => { setDescuentoFamiliar(evento.target.value === '20'); setConfirmado(false); }}
               >
                 <option value="0">Sin descuento</option>
@@ -165,9 +169,18 @@ export function FormularioPago({ alumnos, conceptos, pagos, alumnoIdFijo, onGuar
 
       <div className="campo">
         <label htmlFor="estadoPago">Estado</label>
-        <select id="estadoPago" name="estado" defaultValue="pagado">
+        <select
+          id="estadoPago"
+          name="estado"
+          value={estadoPago}
+          onChange={(evento) => {
+            setEstadoPago(evento.target.value as 'pagado' | 'pendiente' | 'cancelada');
+            setConfirmado(false);
+          }}
+        >
           <option value="pagado">Pagado</option>
           <option value="pendiente">Pendiente</option>
+          {esCuota && <option value="cancelada">Cuota cancelada</option>}
         </select>
       </div>
 

@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import type { AlumnoConCurso } from '@/domain/tipos';
-import { BotonInactivar } from './BotonInactivar';
+import { BotonActivarAlumno, BotonEliminarAlumno, BotonInactivar } from './BotonInactivar';
 
 export function ListaAlumnos({ alumnos }: { alumnos: AlumnoConCurso[] }) {
   const [busqueda, setBusqueda] = useState('');
@@ -33,7 +33,7 @@ export function ListaAlumnos({ alumnos }: { alumnos: AlumnoConCurso[] }) {
       {filtrados.length === 0 ? <p className="suave">Sin registros</p> : (
         <table className="tabla">
           <thead>
-            <tr><th>Alumno</th><th>Curso</th><th>DNI</th><th>Acciones</th></tr>
+            <tr><th>Alumno</th><th>Curso</th><th>DNI</th><th>Estado</th><th>Acciones</th></tr>
           </thead>
           <tbody>
             {filtrados.map((alumno) => (
@@ -41,7 +41,17 @@ export function ListaAlumnos({ alumnos }: { alumnos: AlumnoConCurso[] }) {
                 <td><Link href={`/alumnos/${alumno.id}`}>{alumno.nombre} {alumno.apellido}</Link></td>
                 <td>{alumno.cursoNombre ?? '—'}</td>
                 <td>{alumno.dni}</td>
-                <td><BotonInactivar id={alumno.id} nombre={`${alumno.nombre} ${alumno.apellido}`} /></td>
+                <td>{alumno.activo ? 'Activo' : 'Inactivo'}</td>
+                <td>
+                  {alumno.activo ? (
+                    <BotonInactivar id={alumno.id} nombre={`${alumno.nombre} ${alumno.apellido}`} />
+                  ) : (
+                    <>
+                      <BotonActivarAlumno id={alumno.id} />
+                      <BotonEliminarAlumno id={alumno.id} />
+                    </>
+                  )}
+                </td>
               </tr>
             ))}
           </tbody>

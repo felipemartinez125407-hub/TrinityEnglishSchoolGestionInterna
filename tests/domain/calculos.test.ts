@@ -88,6 +88,9 @@ describe('alumnosConNotasBajas', () => {
     anioLectivo: 2026,
     fechaInscripcion: '2026-02-01',
     activo,
+    eliminado: false,
+    anioActivacion: null,
+    mesActivacion: null,
     observaciones: null,
   });
 
@@ -175,7 +178,8 @@ describe('cuotasFaltantes', () => {
     const alumno = (id: string, activo: boolean, cursoId: string | null): Alumno => ({
       id, nombre: 'Ana', apellido: 'Pérez', dni: id, telefono: '3431234567',
       esMenor: false, tutorNombre: null, tutorDni: null, tutorTelefono: null,
-      cursoId, anioLectivo: 2026, fechaInscripcion: '2026-03-01', activo, observaciones: null,
+      cursoId, anioLectivo: 2026, fechaInscripcion: '2026-03-01', activo,
+      eliminado: false, anioActivacion: null, mesActivacion: null, observaciones: null,
     });
     const pagos: Pago[] = [{
       alumnoId: 'a1', fecha: '2026-03-01', mesCuota: 3, anioCuota: 2026,
@@ -191,6 +195,20 @@ describe('cuotasFaltantes', () => {
       { alumnoId: 'a1', anioCuota: 2026, mesCuota: 4, monto: 100, fecha: '2026-04-01' },
     ]);
   });
+
+  it('no genera cuotas anteriores al mes de activación', () => {
+    const reactivado: Alumno = {
+      id: 'a1', nombre: 'Ana', apellido: 'Pérez', dni: '30123456', telefono: '3431234567',
+      esMenor: false, tutorNombre: null, tutorDni: null, tutorTelefono: null,
+      cursoId: 'c1', anioLectivo: 2026, fechaInscripcion: '2026-03-01', activo: true,
+      eliminado: false, anioActivacion: 2026, mesActivacion: 11, observaciones: null,
+    };
+    const meses = Array.from({ length: 9 }, (_, indice) => ({ anio: 2026, mes: indice + 3 }));
+
+    expect(cuotasFaltantes([reactivado], [], meses, { c1: 100 })).toEqual([
+      { alumnoId: 'a1', anioCuota: 2026, mesCuota: 11, monto: 100, fecha: '2026-11-01' },
+    ]);
+  });
 });
 
 describe('alumnosConDeudaCuotas', () => {
@@ -198,7 +216,8 @@ describe('alumnosConDeudaCuotas', () => {
     const alumno: AlumnoConCurso = {
       id: 'a1', nombre: 'Ana', apellido: 'Pérez', dni: '30123456', telefono: '3431234567',
       esMenor: false, tutorNombre: null, tutorDni: null, tutorTelefono: null,
-      cursoId: 'c1', anioLectivo: 2026, fechaInscripcion: '2026-03-01', activo: true, observaciones: null,
+      cursoId: 'c1', anioLectivo: 2026, fechaInscripcion: '2026-03-01', activo: true,
+      eliminado: false, anioActivacion: null, mesActivacion: null, observaciones: null,
       cursoNombre: 'Kids 1',
     };
     const pagos: Pago[] = [
@@ -213,13 +232,33 @@ describe('alumnosConDeudaCuotas', () => {
       cuotas: [{ anio: 2026, mes: 10, monto: 100 }], total: 100,
     }]);
   });
+
+  it('mantiene la deuda de inactivos y excluye a los eliminados', () => {
+    const alumno = (id: string, apellido: string, activo: boolean, eliminado: boolean): AlumnoConCurso => ({
+      id, nombre: 'Ana', apellido, dni: id, telefono: '3431234567',
+      esMenor: false, tutorNombre: null, tutorDni: null, tutorTelefono: null,
+      cursoId: 'c1', anioLectivo: 2026, fechaInscripcion: '2026-03-01', activo,
+      eliminado, anioActivacion: null, mesActivacion: null, observaciones: null,
+      cursoNombre: 'Kids 1',
+    });
+    const pagos: Pago[] = [
+      { alumnoId: 'a1', fecha: '2026-11-01', mesCuota: 11, anioCuota: 2026, conceptoId: 'cuota', monto: 100, estado: 'pendiente', esGenerada: true },
+      { alumnoId: 'a2', fecha: '2026-11-01', mesCuota: 11, anioCuota: 2026, conceptoId: 'cuota', monto: 200, estado: 'pendiente', esGenerada: true },
+    ];
+
+    expect(alumnosConDeudaCuotas(pagos, [alumno('a1', 'Pérez', false, false), alumno('a2', 'Gómez', false, true)], 'cuota', 2026, 11)).toEqual([{
+      alumnoId: 'a1', nombreCompleto: 'Ana Pérez', cursoNombre: 'Kids 1',
+      cuotas: [{ anio: 2026, mes: 11, monto: 100 }], total: 100,
+    }]);
+  });
 });
 
 it('cuotasFaltantes no se duplica si se llama dos veces con las cuotas ya insertadas', () => {
   const alumno: Alumno = {
     id: 'a1', nombre: 'Ana', apellido: 'Pérez', dni: '30123456', telefono: '3431234567',
     esMenor: false, tutorNombre: null, tutorDni: null, tutorTelefono: null,
-    cursoId: 'c1', anioLectivo: 2026, fechaInscripcion: '2026-03-01', activo: true, observaciones: null,
+    cursoId: 'c1', anioLectivo: 2026, fechaInscripcion: '2026-03-01', activo: true,
+    eliminado: false, anioActivacion: null, mesActivacion: null, observaciones: null,
   };
   const meses = [{ anio: 2026, mes: 3 }];
   const primeras = cuotasFaltantes([alumno], [], meses, { c1: 100 });
@@ -255,7 +294,8 @@ describe('cuotasParaReprecificar', () => {
   const alumno = (id: string, cursoId: string, activo = true): Alumno => ({
     id, nombre: 'Ana', apellido: 'Pérez', dni: id, telefono: '3431234567',
     esMenor: false, tutorNombre: null, tutorDni: null, tutorTelefono: null,
-    cursoId, anioLectivo: 2026, fechaInscripcion: '2026-03-01', activo, observaciones: null,
+    cursoId, anioLectivo: 2026, fechaInscripcion: '2026-03-01', activo,
+    eliminado: false, anioActivacion: null, mesActivacion: null, observaciones: null,
   });
   const pago = (
     id: string, alumnoId: string, anioCuota: number, mesCuota: number,

@@ -1,4 +1,4 @@
-export type EstadoPago = 'pagado' | 'pendiente' | 'anulado';
+export type EstadoPago = 'pagado' | 'pendiente' | 'anulado' | 'cancelada';
 export type CategoriaExamen = 'parcial' | 'final';
 export type TipoLista = 'cursos' | 'conceptosPago' | 'categoriasGasto' | 'tiposExamen';
 
@@ -59,6 +59,9 @@ export interface Alumno {
   anioLectivo: number;
   fechaInscripcion: string;
   activo: boolean;
+  eliminado: boolean;
+  anioActivacion: number | null;
+  mesActivacion: number | null;
   observaciones: string | null;
 }
 

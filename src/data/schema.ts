@@ -22,6 +22,9 @@ export const alumnos = pgTable('alumnos', {
   anioLectivo: integer('anio_lectivo').notNull(),
   fechaInscripcion: date('fecha_inscripcion').notNull(),
   activo: boolean('activo').default(true).notNull(),
+  eliminado: boolean('eliminado').default(false).notNull(),
+  anioActivacion: integer('anio_activacion'),
+  mesActivacion: integer('mes_activacion'),
   observaciones: text('observaciones'),
 }, (t) => [uniqueIndex('alumnos_dni_idx').on(t.dni)]);
 

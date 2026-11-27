@@ -5,7 +5,7 @@ import { listarAlumnos } from '@/data/repositorio';
 export const dynamic = 'force-dynamic';
 
 export default async function PaginaAlumnos() {
-  const alumnos = await listarAlumnos({ soloActivos: true });
+  const alumnos = await listarAlumnos();
 
   return (
     <>

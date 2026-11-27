@@ -2,9 +2,11 @@
 
 import { revalidatePath } from 'next/cache';
 import {
+  activarAlumno,
   anularGasto,
   anularNota,
   anularPago,
+  eliminarAlumno,
   guardarAlumno,
   guardarGasto,
   guardarConfiguracion,
@@ -56,9 +58,26 @@ export async function guardarAlumnoAction(
   }
 }
 
+function revalidarAlumno(id: string): void {
+  revalidatePath('/');
+  revalidatePath('/alumnos');
+  revalidatePath('/pagos');
+  revalidatePath(`/alumnos/${id}`);
+}
+
 export async function inactivarAlumnoAction(id: string): Promise<void> {
   await inactivarAlumno(id);
-  revalidatePath('/alumnos');
+  revalidarAlumno(id);
+}
+
+export async function activarAlumnoAction(id: string): Promise<void> {
+  await activarAlumno(id);
+  revalidarAlumno(id);
+}
+
+export async function eliminarAlumnoAction(id: string): Promise<void> {
+  await eliminarAlumno(id);
+  revalidarAlumno(id);
 }
 
 function resultadoError(error: unknown, mensaje: string): EstadoAccion {
@@ -87,7 +106,7 @@ export async function guardarPagoAction(
     esCuota: formData.get('esCuota') === 'on',
     monto: Number(formData.get('monto')),
     descuentoFamiliar: formData.get('descuentoFamiliar') === 'on',
-    estado: formData.get('estado') === 'pendiente' ? 'pendiente' : 'pagado',
+    estado: String(formData.get('estado') ?? '') as PagoForm['estado'],
   };
 
   try {

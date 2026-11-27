@@ -24,7 +24,7 @@ test('cargar alumno menor y encontrarlo por nombre', async ({ page }) => {
   await expect(page.getByRole('link', { name: 'Ana Pérez' })).toHaveCount(0);
 });
 
-test('inactivar alumno lo quita del listado sin borrar su ficha', async ({ page }) => {
+test('inactivar mantiene la deuda y permite reactivar o eliminar', async ({ page }) => {
   const dni = String(Date.now() + Math.floor(Math.random() * 1000)).slice(-8);
   const nombre = `Carlos${Date.now()}`;
   const nombreCompleto = `${nombre} López`;
@@ -41,10 +41,32 @@ test('inactivar alumno lo quita del listado sin borrar su ficha', async ({ page 
   await page.getByRole('link', { name: nombreCompleto }).click();
   await expect(page).toHaveURL(/\/alumnos\/[^/]+/);
   const ficha = page.url();
+
   await page.goto('/alumnos');
-  await page.getByRole('button', { name: `Inactivar ${nombreCompleto}` }).click();
+  const fila = page.locator('tr', { hasText: nombreCompleto });
+  await expect(fila).toHaveCount(1);
+
+  await fila.getByRole('button', { name: /Inactivar/ }).click();
   await page.getByRole('button', { name: 'Confirmar' }).click();
-  await expect(page.getByText(nombreCompleto)).toHaveCount(0);
+  await expect(fila).toContainText('Inactivo');
+
+  const seccionDeuda = page.locator('section', { has: page.getByRole('heading', { name: 'Cuotas pendientes' }) });
+  await page.goto('/');
+  await expect(seccionDeuda.locator('tr', { hasText: nombreCompleto })).toHaveCount(1);
+
+  await page.goto('/alumnos');
+  await fila.getByRole('button', { name: 'Activar nuevamente' }).click();
+  await expect(fila).toContainText('Activo');
+  await expect(fila.getByRole('button', { name: /Inactivar/ })).toBeVisible();
+
+  await fila.getByRole('button', { name: /Inactivar/ }).click();
+  await page.getByRole('button', { name: 'Confirmar' }).click();
+  await fila.getByRole('button', { name: 'Eliminar' }).click();
+  await page.getByRole('button', { name: 'Confirmar' }).click();
+  await expect(fila).toHaveCount(0);
+
+  await page.goto('/');
+  await expect(seccionDeuda.locator('tr', { hasText: nombreCompleto })).toHaveCount(0);
   await page.goto(ficha);
-  await expect(page.getByText(nombreCompleto)).toBeVisible();
+  await expect(page.getByRole('heading', { name: nombreCompleto })).toHaveCount(0);
 });

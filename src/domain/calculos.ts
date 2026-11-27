@@ -52,7 +52,7 @@ export function alumnosConNotasBajas(
   promedios: { parciales: number | null; finales: number | null };
 }> {
   return alumnos
-    .filter((alumno) => alumno.activo)
+    .filter((alumno) => alumno.activo && !alumno.eliminado)
     .flatMap((alumno) => {
       const promedios = promediosPorAlumno(notas, alumno.id, anioLectivo);
       const bajo = [promedios.parciales, promedios.finales].some(
@@ -90,7 +90,7 @@ export function cuotasParaReprecificar(
 ): string[] {
   const alumnosDelCurso = new Map(
     alumnos
-      .filter((alumno) => alumno.activo && alumno.cursoId === cursoId)
+      .filter((alumno) => alumno.activo && !alumno.eliminado && alumno.cursoId === cursoId)
       .map((alumno) => [alumno.id, alumno]),
   );
   const limite = anioActual * 12 + mesActual - 1;
@@ -198,10 +198,15 @@ export function cuotasFaltantes(
   );
 
   return alumnos.flatMap((alumno) => {
-    if (!alumno.activo || !alumno.cursoId) return [];
+    if (!alumno.activo || alumno.eliminado || !alumno.cursoId) return [];
     const monto = montosPorCurso[alumno.cursoId];
     if (!monto || monto <= 0) return [];
+    const limiteActivacion = alumno.anioActivacion !== null && alumno.mesActivacion !== null
+      ? alumno.anioActivacion * 12 + alumno.mesActivacion - 1
+      : null;
+
     return meses.flatMap(({ anio, mes }) => {
+      if (limiteActivacion !== null && anio * 12 + mes - 1 < limiteActivacion) return [];
       if (generadas.has(`${alumno.id}:${anio}:${mes}`)) return [];
       return [{
         alumnoId: alumno.id,
@@ -222,10 +227,12 @@ export function alumnosConDeudaCuotas(
   mes: number,
 ): DeudaCuota[] {
   const ventana = new Set(mesesDeuda(anio, mes).map(({ anio: a, mes: m }) => `${a}:${m}`));
+  const alumnosVisibles = new Set(alumnos.filter((item) => !item.eliminado).map((item) => item.id));
   const porAlumno = new Map<string, DeudaCuota>();
 
   for (const pago of pagos) {
     if (!pago.esGenerada || pago.estado !== 'pendiente' || pago.conceptoId !== conceptoCuotaId) continue;
+    if (!alumnosVisibles.has(pago.alumnoId)) continue;
     if (pago.anioCuota === null || pago.mesCuota === null) continue;
     if (!ventana.has(`${pago.anioCuota}:${pago.mesCuota}`)) continue;
 

@@ -26,28 +26,29 @@ export default async function PaginaInicial() {
   const anio = ahora.getFullYear();
   const mes = ahora.getMonth() + 1;
 
-  const [alumnos, pagos, gastos, notas, umbralTexto, conceptoCuotaId] = await Promise.all([
-    listarAlumnos({ soloActivos: true }),
+  const [alumnosVisibles, pagos, gastos, notas, umbralTexto, conceptoCuotaId] = await Promise.all([
+    listarAlumnos(),
     listarPagos(),
     listarGastos(),
     listarNotas({ anioLectivo: anio }),
     obtenerConfiguracion('umbral_notas_bajas', '6'),
     obtenerConceptoIdPorNombre('Cuota'),
   ]);
+  const alumnosActivos = alumnosVisibles.filter((alumno) => alumno.activo);
 
   const ingresos = ingresosDelMes(pagos, anio, mes);
   const egresos = gastosDelMes(gastos, anio, mes);
-  const deudas = alumnosConDeudaCuotas(pagos, alumnos, conceptoCuotaId ?? '', anio, mes);
+  const deudas = alumnosConDeudaCuotas(pagos, alumnosVisibles, conceptoCuotaId ?? '', anio, mes);
   const pendientes = deudas.reduce((total, deuda) => total + deuda.total, 0);
   const umbral = Number(umbralTexto) || 6;
-  const notasBajas = alumnosConNotasBajas(notas, alumnos, anio, umbral);
+  const notasBajas = alumnosConNotasBajas(notas, alumnosActivos, anio, umbral);
 
   return (
     <>
       <h1>Dashboard</h1>
 
       <section className="tarjeta">
-        <p><strong>Alumnos activos:</strong> {alumnos.length}</p>
+        <p><strong>Alumnos activos:</strong> {alumnosActivos.length}</p>
         <p><strong>Ingresos del mes:</strong> {money(ingresos)}</p>
         <p><strong>Gastos del mes:</strong> {money(egresos)}</p>
         <p><strong>Cuotas pendientes:</strong> {money(pendientes)}</p>

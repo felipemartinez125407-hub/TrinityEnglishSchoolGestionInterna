@@ -51,6 +51,15 @@ describe('validarPago', () => {
     expect(validarPago(pagoBase({ conceptoId: 'cuota', mesCuota: null, anioCuota: null })).mesCuota).toBeDefined();
     expect(validarPago(pagoBase({ conceptoId: 'examen', mesCuota: null, anioCuota: null }))).toEqual({});
   });
+  it('acepta cuota cancelada con monto 0', () => {
+    expect(validarPago(pagoBase({ estado: 'cancelada' as PagoForm['estado'], monto: 0 }))).toEqual({});
+  });
+  it('rechaza cuota cancelada con monto mayor a cero', () => {
+    expect(validarPago(pagoBase({ estado: 'cancelada' as PagoForm['estado'], monto: 100 })).monto).toBeDefined();
+  });
+  it('rechaza cancelar un concepto que no es cuota', () => {
+    expect(validarPago(pagoBase({ estado: 'cancelada' as PagoForm['estado'], conceptoId: 'examen', esCuota: false })).estado).toBeDefined();
+  });
 });
 
 function gastoBase(cambios: Partial<GastoForm> = {}): GastoForm {

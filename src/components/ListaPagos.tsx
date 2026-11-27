@@ -1,8 +1,15 @@
 'use client';
 
 import { anularPagoAction } from '@/app/actions';
-import type { Pago } from '@/domain/tipos';
+import type { EstadoPago, Pago } from '@/domain/tipos';
 import { BotonAnular } from './BotonAnular';
+
+const estadosVisibles: Record<EstadoPago, string> = {
+  pagado: 'Pagado',
+  pendiente: 'Pendiente',
+  anulado: 'Anulado',
+  cancelada: 'Cancelada',
+};
 
 interface Props {
   pagos: Pago[];
@@ -31,7 +38,7 @@ export function ListaPagos({ pagos, conceptos, alumnos = [] }: Props) {
             <td>{conceptos.find((concepto) => concepto.id === pago.conceptoId)?.nombre ?? '—'}</td>
             <td>$ {pago.monto.toFixed(2).replace(/\.00$/, '')}</td>
             <td>{pago.descuentoPorcentaje ? `Familiar ${pago.descuentoPorcentaje}%` : '—'}</td>
-            <td>{pago.estado}</td>
+            <td>{estadosVisibles[pago.estado] ?? pago.estado}</td>
             <td>
               {pago.estado !== 'anulado' && !pago.esGenerada && (
                 <BotonAnular
